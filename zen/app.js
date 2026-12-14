@@ -1,9 +1,9 @@
 /**
- * Stillwater /zen
+ * Zen (/zen)
  * Minimalist Zen breathing experience combining serene Zen color palettes,
- * WebGL fluid topographic ribbons, Cormorant Garamond editorial serif typography,
- * organic Zen Enso halo progress ring, selectable music, nature layers,
- * and customizable phase / cycle-end chimes.
+ * WebGL fluid topographic ribbons, Plus Jakarta Sans typography,
+ * organic Zen halo progress with smooth dissolving fades, selectable music,
+ * nature layers, and customizable phase / cycle-end chimes.
  */
 
 import { MeditationAudioEngine, MUSIC_TRACKS, CHIME_STYLES } from '../js/audio-engine.js';
@@ -331,6 +331,8 @@ class ZenStillwater {
 
     this.haloGeomKey = '';
     this.haloSegments = [];
+    this.lastCyclesCompleted = 0;
+    this.wasActive = false;
     this.init();
   }
 
@@ -549,8 +551,13 @@ class ZenStillwater {
 
     const tracksGroup = $('#halo-tracks');
     const fillsGroup = $('#halo-fills');
+    const echoGroup = $('#halo-echo');
     tracksGroup.innerHTML = '';
     fillsGroup.innerHTML = '';
+    if (echoGroup) {
+      echoGroup.innerHTML = '';
+      echoGroup.classList.remove('is-fading');
+    }
 
     const count = phases.length;
     const gapDeg = count <= 2 ? 9 : 7;
@@ -580,8 +587,44 @@ class ZenStillwater {
       fill.style.opacity = '0';
       fillsGroup.appendChild(fill);
 
-      return { startDeg, endDeg, span, fill };
+      return { d, startDeg, endDeg, span, fill };
     });
+  }
+
+  triggerHaloEcho(completedFullCycle = false) {
+    const echoGroup = $('#halo-echo');
+    if (!echoGroup || !this.haloSegments.length) return;
+
+    echoGroup.classList.remove('is-fading');
+    echoGroup.innerHTML = '';
+
+    let added = 0;
+    this.haloSegments.forEach((seg, i) => {
+      const currentOpacity = parseFloat(seg.fill.style.opacity || '0');
+      const dashOffset = completedFullCycle
+        ? 0
+        : parseFloat(seg.fill.getAttribute('stroke-dashoffset') || '100');
+      const echoOpacity = completedFullCycle
+        ? (i === this.haloSegments.length - 1 ? 0.92 : Math.max(0.24, currentOpacity))
+        : currentOpacity;
+
+      if (echoOpacity <= 0.02 || dashOffset >= 99.5) return;
+
+      const arc = document.createElementNS(SVG_NS, 'path');
+      arc.setAttribute('class', 'halo-echo-arc');
+      arc.setAttribute('d', seg.d);
+      arc.setAttribute('pathLength', '100');
+      arc.setAttribute('stroke-dasharray', '100');
+      arc.setAttribute('stroke-dashoffset', dashOffset.toFixed(2));
+      arc.style.opacity = echoOpacity.toFixed(2);
+      echoGroup.appendChild(arc);
+      added++;
+    });
+
+    if (added > 0) {
+      void echoGroup.getBoundingClientRect();
+      echoGroup.classList.add('is-fading');
+    }
   }
 
   renderBreathing(state) {
@@ -590,23 +633,41 @@ class ZenStillwater {
     this.ensureHaloGeometry(pattern.phases);
 
     const isIdle = !running && totalElapsed === 0;
+    const wrappedCycle = !isIdle && cyclesCompleted > this.lastCyclesCompleted;
+    const resetFromActive = this.wasActive && isIdle;
+
+    if (wrappedCycle) {
+      this.triggerHaloEcho(true);
+    } else if (resetFromActive) {
+      this.triggerHaloEcho(false);
+    }
+
+    this.lastCyclesCompleted = isIdle ? 0 : cyclesCompleted;
+    this.wasActive = !isIdle;
+
     $('#breath-hero').classList.toggle('is-idle', isIdle);
 
-    // Update radial Zen halo phase arcs
+    // Update radial Zen halo phase arcs with gradual fading trail
     this.haloSegments.forEach((seg, i) => {
       const isDone = !isIdle && i < phaseIndex;
       seg.fill.classList.toggle('done', isDone);
       if (isIdle) {
+        seg.fill.style.transition = 'none';
         seg.fill.setAttribute('stroke-dashoffset', '100');
         seg.fill.style.opacity = '0';
       } else if (i < phaseIndex) {
+        const age = phaseIndex - i;
+        const fadedOpacity = Math.max(0.16, 0.54 - (age - 1) * 0.16);
+        seg.fill.style.transition = '';
         seg.fill.setAttribute('stroke-dashoffset', '0');
-        seg.fill.style.opacity = '0.44';
+        seg.fill.style.opacity = fadedOpacity.toFixed(2);
       } else if (i === phaseIndex) {
         const pct = Math.max(0, Math.min(100, progress * 100));
+        seg.fill.style.transition = wrappedCycle && pct < 5 ? 'none' : '';
         seg.fill.setAttribute('stroke-dashoffset', (100 - pct).toFixed(2));
         seg.fill.style.opacity = pct > 0.35 ? '1' : '0';
       } else {
+        seg.fill.style.transition = wrappedCycle ? 'none' : '';
         seg.fill.setAttribute('stroke-dashoffset', '100');
         seg.fill.style.opacity = '0';
       }
@@ -627,7 +688,7 @@ class ZenStillwater {
     }
 
     // Subtle breath-synchronized aura and core scaling
-    const normBreath = (orbScale - 0.56) / 0.44; // ~0..1
+    const normBreath = (orbScale - 0.56) / 0.44;
     const auraScale = running ? 0.84 + normBreath * 0.36 : 0.96;
     const coreScale = running ? 0.96 + normBreath * 0.08 : 1;
     const innerRingScale = running ? 0.92 + normBreath * 0.14 : 1;

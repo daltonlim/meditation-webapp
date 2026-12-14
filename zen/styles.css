@@ -1,7 +1,7 @@
 /* ==========================================================================
-   Stillwater /zen — Serene Zen Mode
-   Cormorant Garamond editorial serif + Plus Jakarta Sans UI,
-   organic Zen Enso radial halo progress, fluid WebGL backdrop
+   Zen (/zen) — Minimalist Breathing Sanctuary
+   Plus Jakarta Sans throughout, serene Zen WebGL topo backdrop,
+   organic Zen halo progress ring with smooth dissolving fades
    ========================================================================== */
 
 @property --ink {
@@ -18,8 +18,7 @@
 
 :root {
   --u: min(1vw, 1.7778vh);
-  --font-serif: 'Cormorant Garamond', 'Iowan Old Style', Georgia, serif;
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --bg: #0a1514;
   --ink: #9ee6d4;
   color-scheme: dark;
@@ -57,7 +56,7 @@ body {
   height: 100%;
   background: #080d0d;
   color: #f4f7f6;
-  font-family: var(--font-sans);
+  font-family: var(--font);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -126,52 +125,17 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: calc(18px + env(safe-area-inset-top, 0px)) clamp(18px, 3.2vw, 44px) 0;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) clamp(20px, 3.4vw, 44px) 0;
 }
 
 .wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.42em;
+  font-family: var(--font);
+  font-size: clamp(19px, calc(var(--u) * 1.75), 24px);
+  font-weight: 300;
+  letter-spacing: 0.34em;
+  text-transform: lowercase;
+  color: rgba(244, 247, 246, 0.9);
   line-height: 1;
-  opacity: 0.92;
-  transition: opacity 0.25s ease;
-}
-
-.wordmark:hover {
-  opacity: 1;
-}
-
-.wordmark-logo {
-  width: 24px;
-  height: 24px;
-  color: var(--ink);
-  flex-shrink: 0;
-  transition: color 0.8s ease;
-}
-
-.wm-brand {
-  font-family: var(--font-serif);
-  font-size: clamp(22px, calc(var(--u) * 2.15), 28px);
-  font-weight: 400;
-  font-style: italic;
-  letter-spacing: 0.02em;
-  color: #f4f7f6;
-}
-
-.wm-sep {
-  color: rgba(255, 255, 255, 0.35);
-  font-size: 15px;
-}
-
-.wm-sub {
-  font-family: var(--font-sans);
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--ink);
-  transition: color 0.8s ease;
 }
 
 .top-right {
@@ -369,6 +333,29 @@ a {
   color: #0b1212;
 }
 
+.sound-menu-footer {
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: center;
+}
+
+.legacy-link {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.56);
+  padding: 4px 10px;
+  border-radius: 999px;
+  transition: color 0.2s, background 0.2s;
+}
+
+.legacy-link:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+
 .bars {
   display: inline-flex;
   align-items: flex-end;
@@ -431,17 +418,17 @@ a {
   transition: background 0.6s;
 }
 
-/* ---------- Zen Typography ---------- */
+/* ---------- Pure Plus Jakarta Sans Typography ---------- */
 
 .t-label,
 .t-body,
 .t-hero,
 .t-mega {
+  font-family: var(--font);
   margin: 0;
 }
 
 .t-label {
-  font-family: var(--font-sans);
   font-size: clamp(11px, calc(var(--u) * 0.95), 13.5px);
   font-weight: 400;
   letter-spacing: 0.22em;
@@ -449,35 +436,31 @@ a {
 }
 
 .t-hero {
-  font-family: var(--font-serif);
-  font-size: clamp(24px, calc(var(--u) * 2.8), 38px);
-  font-weight: 400;
-  line-height: 1.05;
-  letter-spacing: 0.14em;
+  font-size: clamp(17px, calc(var(--u) * 1.9), 25px);
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: 0.26em;
   text-transform: uppercase;
-  color: rgba(244, 247, 246, 0.92);
+  color: rgba(244, 247, 246, 0.9);
 }
 
 .t-mega {
-  font-family: var(--font-serif);
-  font-size: clamp(86px, calc(var(--u) * 11.2), 146px);
-  font-weight: 300;
-  line-height: 0.88;
-  letter-spacing: -0.02em;
-  font-variant-numeric: lining-nums tabular-nums;
+  font-size: clamp(78px, calc(var(--u) * 10.2), 132px);
+  font-weight: 200;
+  line-height: 0.96;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
   color: var(--ink);
-  text-shadow: 0 0 clamp(24px, calc(var(--u) * 3.8), 64px) color-mix(in srgb, var(--ink) 40%, transparent);
+  text-shadow: 0 0 clamp(24px, calc(var(--u) * 3.8), 64px) color-mix(in srgb, var(--ink) 38%, transparent);
   transition: color 0.8s ease;
 }
 
 .t-body {
-  font-family: var(--font-serif);
-  font-size: clamp(16px, calc(var(--u) * 1.45), 22px);
+  font-size: clamp(13px, calc(var(--u) * 1.12), 16px);
   font-weight: 300;
-  font-style: italic;
-  line-height: 1.35;
-  letter-spacing: 0.02em;
-  color: rgba(244, 247, 246, 0.72);
+  line-height: 1.45;
+  letter-spacing: 0.03em;
+  color: rgba(244, 247, 246, 0.68);
 }
 
 .ink { color: var(--ink); }
@@ -508,7 +491,7 @@ a {
 
 .zen-sanctuary {
   position: relative;
-  width: clamp(268px, min(72vw, 50vh), 408px);
+  width: clamp(270px, min(72vw, 50vh), 410px);
   aspect-ratio: 1;
   border-radius: 50%;
   display: grid;
@@ -568,12 +551,39 @@ a {
   stroke: var(--ink);
   stroke-width: 2.6;
   stroke-linecap: round;
-  transition: stroke 0.8s ease, opacity 0.35s ease;
+  transition: stroke 0.8s ease, opacity 1.15s ease, stroke-width 1.15s ease;
 }
 
 .halo-fill.done {
-  opacity: 0.44;
   stroke-width: 2;
+}
+
+/* Smooth dissolving echo of the previous breath cycle */
+.halo-echo {
+  transform-origin: 180px 180px;
+  pointer-events: none;
+}
+
+.halo-echo-arc {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.halo-echo.is-fading {
+  animation: haloDissolve 2.2s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+@keyframes haloDissolve {
+  0% {
+    opacity: 0.68;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.018);
+  }
 }
 
 .halo-pearl-aura {
@@ -607,15 +617,15 @@ a {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: clamp(6px, 1.3vh, 12px);
-  padding: 0 34px;
+  gap: clamp(8px, 1.4vh, 14px);
+  padding: 0 38px;
   will-change: transform;
   transition: transform 0.18s linear;
 }
 
 .zen-core .hint {
-  max-width: 230px;
-  min-height: 1.35em;
+  max-width: 220px;
+  min-height: 1.45em;
 }
 
 .cta-row {
@@ -630,10 +640,10 @@ a {
   color: #0b1212;
   padding: 0.72em 2.2em;
   border-radius: 999px;
-  font-family: var(--font-sans);
+  font-family: var(--font);
   font-weight: 500;
-  font-size: clamp(13px, calc(var(--u) * 1.02), 15px);
-  letter-spacing: 0.14em;
+  font-size: clamp(12.5px, calc(var(--u) * 0.98), 14.5px);
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   transition: transform 0.25s ease, background 0.25s ease;
 }
@@ -652,10 +662,10 @@ a {
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--ink) 48%, transparent);
   color: var(--ink);
-  font-family: var(--font-sans);
+  font-family: var(--font);
   font-weight: 500;
-  font-size: clamp(12px, calc(var(--u) * 0.95), 14px);
-  letter-spacing: 0.14em;
+  font-size: clamp(12px, calc(var(--u) * 0.92), 13.5px);
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   background: rgba(8, 12, 14, 0.26);
   transition: background 0.22s, border-color 0.22s;
@@ -680,7 +690,7 @@ a {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 0 clamp(18px, 3.2vw, 44px) calc(34px + env(safe-area-inset-bottom, 0px));
+  padding: 0 clamp(20px, 3.4vw, 44px) calc(34px + env(safe-area-inset-bottom, 0px));
 }
 
 .year-tabs {
@@ -764,7 +774,7 @@ a {
 
 .hints {
   position: absolute;
-  bottom: 7px;
+  bottom: 9px;
   left: 50%;
   translate: -50% 0;
   z-index: 10;

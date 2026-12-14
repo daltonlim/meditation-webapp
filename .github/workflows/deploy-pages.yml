@@ -1,4 +1,4 @@
-name: Deploy Stillwater to GitHub Pages
+name: Deploy Zen to GitHub Pages
 
 on:
   push:

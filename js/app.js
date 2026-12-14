@@ -201,7 +201,7 @@ class StillwaterApp {
         localStorage.setItem('stillwater_chime_mode', this.audio.chimeMode);
         localStorage.setItem('stillwater_chime_style', this.audio.chimeStyle);
       } catch (_) {}
-      window.location.href = './zen/';
+      window.location.href = '../zen/';
     };
     this.openZenMode = openZenMode;
     $('#btn-focus').addEventListener('click', openZenMode);

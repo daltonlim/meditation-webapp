@@ -1,11 +1,11 @@
 {
-  "name": "Stillwater — Meditation & Calm Sanctuary",
-  "short_name": "Stillwater",
-  "description": "Mobile-friendly meditation sanctuary with royalty-free ambient music, guided breathing patterns, soothing visuals, and calming tools.",
-  "start_url": "./",
+  "name": "Zen",
+  "short_name": "Zen",
+  "description": "Minimalist breathing and meditation sanctuary with organic halo progress, fluid visuals, ambient soundscapes, and customizable chimes.",
+  "start_url": "./zen/",
   "display": "standalone",
-  "background_color": "#070c18",
-  "theme_color": "#0b1324",
+  "background_color": "#0a1514",
+  "theme_color": "#0a1514",
   "orientation": "portrait-primary",
   "icons": [
     {
