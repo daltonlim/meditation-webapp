@@ -100,7 +100,7 @@ void main() {
 }`;
 
 const FRAG = `
-precision highp float;
+precision mediump float;
 varying vec2 vUv;
 uniform vec2 uRes;
 uniform float uTime;
@@ -224,7 +224,14 @@ class TopoBackdrop {
   }
 
   initGL() {
-    const gl = this.canvas.getContext('webgl', { antialias: false });
+    const gl = this.canvas.getContext('webgl', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: 'low-power',
+      preserveDrawingBuffer: false
+    });
     if (!gl) return;
 
     const compile = (type, src) => {
@@ -264,24 +271,47 @@ class TopoBackdrop {
       center: u('uCenter')
     };
 
-    const start = performance.now();
-    const frame = () => {
-      const scale = Math.min(0.6, 1100 / Math.max(this.canvas.clientWidth, 1));
-      const w = Math.max(1, Math.round(this.canvas.clientWidth * scale));
-      const h = Math.max(1, Math.round(this.canvas.clientHeight * scale));
-      if (this.canvas.width !== w || this.canvas.height !== h) {
-        this.canvas.width = w;
-        this.canvas.height = h;
-        gl.viewport(0, 0, w, h);
+    // Low-res ambient buffer (~160px max) upscaled cleanly by GPU bilinear filtering:
+    // gives the same soft mist without expensive fullscreen CSS blur or high-res shading.
+    let bufW = 160;
+    let bufH = 90;
+    const syncSize = () => {
+      const cw = Math.max(1, window.innerWidth || this.canvas.clientWidth || 360);
+      const ch = Math.max(1, window.innerHeight || this.canvas.clientHeight || 640);
+      const maxDim = 160;
+      const scale = Math.min(1, maxDim / Math.max(cw, ch));
+      bufW = Math.max(32, Math.round(cw * scale));
+      bufH = Math.max(32, Math.round(ch * scale));
+      if (this.canvas.width !== bufW || this.canvas.height !== bufH) {
+        this.canvas.width = bufW;
+        this.canvas.height = bufH;
+        gl.viewport(0, 0, bufW, bufH);
       }
+    };
+    syncSize();
+    window.addEventListener('resize', syncSize, { passive: true });
+
+    const FRAME_INTERVAL_MS = 1000 / 24; // Smooth 24fps cap for ultra-slow Zen drift
+    const start = performance.now();
+    let lastDraw = 0;
+    let rafId = null;
+
+    const frame = (now) => {
+      if (document.hidden) {
+        rafId = null;
+        return;
+      }
+      rafId = requestAnimationFrame(frame);
+      if (lastDraw && now - lastDraw < FRAME_INTERVAL_MS) return;
+      lastDraw = now;
 
       for (let i = 0; i < this.cur.length; i++) {
-        this.cur[i] += (this.target[i] - this.cur[i]) * 0.035;
+        this.cur[i] += (this.target[i] - this.cur[i]) * 0.08;
       }
-      this.breathEnergy += (this.targetBreathEnergy - this.breathEnergy) * 0.07;
+      this.breathEnergy += (this.targetBreathEnergy - this.breathEnergy) * 0.14;
 
-      gl.uniform2f(uni.res, w, h);
-      gl.uniform1f(uni.time, (performance.now() - start) / 1000);
+      gl.uniform2f(uni.res, bufW, bufH);
+      gl.uniform1f(uni.time, (now - start) / 1000);
       gl.uniform1f(uni.level, this.breathEnergy * 0.65);
       gl.uniform1f(uni.bass, this.breathEnergy * 0.5);
       gl.uniform3f(uni.bg, this.cur[0], this.cur[1], this.cur[2]);
@@ -295,9 +325,16 @@ class TopoBackdrop {
       gl.uniform1f(uni.flow, this.cur[21]);
 
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      requestAnimationFrame(frame);
     };
-    requestAnimationFrame(frame);
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && rafId === null) {
+        lastDraw = 0;
+        rafId = requestAnimationFrame(frame);
+      }
+    });
+
+    rafId = requestAnimationFrame(frame);
   }
 }
 
@@ -334,6 +371,26 @@ class ZenStillwater {
     this.haloSegments = [];
     this.lastCyclesCompleted = 0;
     this.wasActive = false;
+    this.dom = {
+      hero: $('#breath-hero'),
+      aura: $('#zen-aura'),
+      core: $('#zen-core'),
+      innerRing: $('.halo-inner-ring'),
+      pearlAura: $('#halo-pearl').firstElementChild,
+      pearlCore: $('#halo-pearl').lastElementChild,
+      patternSummary: $('#pattern-summary'),
+      cycleCount: $('#cycle-count'),
+      phaseWord: $('#phase-word'),
+      countdown: $('#countdown'),
+      phaseHint: $('#phase-hint'),
+      btnToggle: $('#btn-toggle'),
+      btnReset: $('#btn-reset'),
+      patternButtons: $$('#pattern-tabs [data-pattern]'),
+      paceReadout: $('#pace-readout'),
+      btnPaceDown: $('#btn-pace-down'),
+      btnPaceUp: $('#btn-pace-up')
+    };
+    this.lastUI = {};
     this.init();
   }
 
@@ -638,6 +695,15 @@ class ZenStillwater {
       trail.style.opacity = '0';
       trailsGroup.appendChild(trail);
 
+      const fillGlow = document.createElementNS(SVG_NS, 'path');
+      fillGlow.setAttribute('class', 'halo-fill-glow');
+      fillGlow.setAttribute('d', d);
+      fillGlow.setAttribute('pathLength', '100');
+      fillGlow.setAttribute('stroke-dasharray', '100');
+      fillGlow.setAttribute('stroke-dashoffset', '100');
+      fillGlow.style.opacity = '0';
+      fillsGroup.appendChild(fillGlow);
+
       const fill = document.createElementNS(SVG_NS, 'path');
       fill.setAttribute('class', 'halo-fill');
       fill.setAttribute('d', d);
@@ -647,7 +713,7 @@ class ZenStillwater {
       fill.style.opacity = '0';
       fillsGroup.appendChild(fill);
 
-      return { d, dur, startFrac, endFrac, startDeg, endDeg, span, trail, fill };
+      return { d, dur, startFrac, endFrac, startDeg, endDeg, span, trail, fillGlow, fill };
     });
   }
 
@@ -706,7 +772,13 @@ class ZenStillwater {
     this.lastCyclesCompleted = isIdle ? 0 : cyclesCompleted;
     this.wasActive = !isIdle;
 
-    $('#breath-hero').classList.toggle('is-idle', isIdle);
+    const d = this.dom;
+    const prev = this.lastUI;
+
+    if (prev.isIdle !== isIdle) {
+      d.hero.classList.toggle('is-idle', isIdle);
+      prev.isIdle = isIdle;
+    }
 
     // Continuous normalized position within the current breath cycle [0..1)
     const activeSeg = this.haloSegments[isIdle ? 0 : Math.min(phaseIndex, this.haloSegments.length - 1)];
@@ -718,6 +790,8 @@ class ZenStillwater {
     this.haloSegments.forEach((seg, i) => {
       if (isIdle) {
         seg.trail.style.opacity = '0';
+        seg.fillGlow.setAttribute('stroke-dashoffset', '100');
+        seg.fillGlow.style.opacity = '0';
         seg.fill.setAttribute('stroke-dashoffset', '100');
         seg.fill.style.opacity = '0';
         return;
@@ -741,10 +815,15 @@ class ZenStillwater {
       // 2) Active sweeping arc paints fresh full-brightness light behind the pearl
       if (i === phaseIndex) {
         const pct = Math.max(0, Math.min(100, progress * 100));
-        seg.fill.setAttribute('stroke-dashoffset', (100 - pct).toFixed(2));
+        const dash = (100 - pct).toFixed(2);
         const entryFade = Math.min(1, pct / 3);
+        seg.fillGlow.setAttribute('stroke-dashoffset', dash);
+        seg.fillGlow.style.opacity = pct > 0.1 ? (entryFade * 0.2).toFixed(3) : '0';
+        seg.fill.setAttribute('stroke-dashoffset', dash);
         seg.fill.style.opacity = pct > 0.1 ? entryFade.toFixed(3) : '0';
       } else {
+        seg.fillGlow.setAttribute('stroke-dashoffset', '100');
+        seg.fillGlow.style.opacity = '0';
         seg.fill.setAttribute('stroke-dashoffset', '100');
         seg.fill.style.opacity = '0';
       }
@@ -754,13 +833,12 @@ class ZenStillwater {
     if (activeSeg) {
       const angle = isIdle ? activeSeg.startDeg : activeSeg.startDeg + activeSeg.span * progress;
       const pt = polarToCartesian(HALO_CX, HALO_CY, HALO_R, angle);
-      const pearlGroup = $('#halo-pearl');
-      const auraCircle = pearlGroup.firstElementChild;
-      const coreCircle = pearlGroup.lastElementChild;
-      auraCircle.setAttribute('cx', pt.x.toFixed(2));
-      auraCircle.setAttribute('cy', pt.y.toFixed(2));
-      coreCircle.setAttribute('cx', pt.x.toFixed(2));
-      coreCircle.setAttribute('cy', pt.y.toFixed(2));
+      const px = pt.x.toFixed(2);
+      const py = pt.y.toFixed(2);
+      d.pearlAura.setAttribute('cx', px);
+      d.pearlAura.setAttribute('cy', py);
+      d.pearlCore.setAttribute('cx', px);
+      d.pearlCore.setAttribute('cy', py);
     }
 
     // Subtle breath-synchronized aura and core scaling
@@ -769,36 +847,51 @@ class ZenStillwater {
     const coreScale = running ? 0.96 + normBreath * 0.08 : 1;
     const innerRingScale = running ? 0.92 + normBreath * 0.14 : 1;
 
-    $('#zen-aura').style.transform = `scale(${auraScale.toFixed(4)})`;
-    $('#zen-aura').style.opacity = running ? (0.55 + normBreath * 0.45).toFixed(2) : '0.6';
-    $('#zen-core').style.transform = `scale(${coreScale.toFixed(4)})`;
-    const innerRing = $('.halo-inner-ring');
-    if (innerRing) innerRing.style.transform = `scale(${innerRingScale.toFixed(4)})`;
+    d.aura.style.transform = `scale(${auraScale.toFixed(4)})`;
+    d.aura.style.opacity = running ? (0.55 + normBreath * 0.45).toFixed(2) : '0.6';
+    d.core.style.transform = `scale(${coreScale.toFixed(4)})`;
+    if (d.innerRing) d.innerRing.style.transform = `scale(${innerRingScale.toFixed(4)})`;
 
-    $('#pattern-summary').textContent = `${pattern.name} · ${pattern.ratio}`;
-    $('#cycle-count').textContent = cyclesCompleted > 0 ? `${cyclesCompleted} ${cyclesCompleted === 1 ? 'cycle' : 'cycles'}` : '';
-
-    if (isIdle) {
-      $('#phase-word').textContent = 'Breathe';
-      $('#countdown').textContent = Math.ceil(pattern.phases[0].duration);
-      $('#phase-hint').textContent = 'Tap to begin';
-      $('#btn-toggle').textContent = 'Begin';
-      $('#btn-reset').classList.add('hidden');
-    } else {
-      $('#phase-word').textContent = phase.label;
-      $('#countdown').textContent = Math.max(1, Math.ceil(remainingPhase));
-      $('#phase-hint').textContent = phase.hint;
-      $('#btn-toggle').textContent = running ? 'Pause' : 'Resume';
-      $('#btn-reset').classList.remove('hidden');
+    // Dirty-checked text & control updates (avoids 60-120fps DOM layout thrashing)
+    const summaryText = `${pattern.name} · ${pattern.ratio}`;
+    if (prev.summary !== summaryText) {
+      d.patternSummary.textContent = summaryText;
+      prev.summary = summaryText;
     }
 
-    $$('#pattern-tabs [data-pattern]').forEach((btn) => {
-      btn.classList.toggle('on', btn.dataset.pattern === pattern.id);
-    });
+    const cycleText = cyclesCompleted > 0 ? `${cyclesCompleted} ${cyclesCompleted === 1 ? 'cycle' : 'cycles'}` : '';
+    if (prev.cycleText !== cycleText) {
+      d.cycleCount.textContent = cycleText;
+      prev.cycleText = cycleText;
+    }
 
-    $('#pace-readout').textContent = `${multiplier}×`;
-    $('#btn-pace-down').disabled = multiplier <= 0.5;
-    $('#btn-pace-up').disabled = multiplier >= 2.5;
+    const phaseWord = isIdle ? 'Breathe' : phase.label;
+    const countdownText = String(isIdle ? Math.ceil(pattern.phases[0].duration) : Math.max(1, Math.ceil(remainingPhase)));
+    const phaseHint = isIdle ? 'Tap to begin' : phase.hint;
+    const toggleText = isIdle ? 'Begin' : (running ? 'Pause' : 'Resume');
+
+    if (prev.phaseWord !== phaseWord) { d.phaseWord.textContent = phaseWord; prev.phaseWord = phaseWord; }
+    if (prev.countdown !== countdownText) { d.countdown.textContent = countdownText; prev.countdown = countdownText; }
+    if (prev.phaseHint !== phaseHint) { d.phaseHint.textContent = phaseHint; prev.phaseHint = phaseHint; }
+    if (prev.toggleText !== toggleText) { d.btnToggle.textContent = toggleText; prev.toggleText = toggleText; }
+    if (prev.resetHidden !== isIdle) {
+      d.btnReset.classList.toggle('hidden', isIdle);
+      prev.resetHidden = isIdle;
+    }
+
+    if (prev.patternId !== pattern.id) {
+      d.patternButtons.forEach((btn) => {
+        btn.classList.toggle('on', btn.dataset.pattern === pattern.id);
+      });
+      prev.patternId = pattern.id;
+    }
+
+    if (prev.multiplier !== multiplier) {
+      d.paceReadout.textContent = `${multiplier}×`;
+      d.btnPaceDown.disabled = multiplier <= 0.5;
+      d.btnPaceUp.disabled = multiplier >= 2.5;
+      prev.multiplier = multiplier;
+    }
   }
 }
 

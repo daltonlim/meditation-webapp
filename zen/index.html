@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200;0,300;0,400;0,500;0,600;1,300&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261214c" />
+    <link rel="stylesheet" href="./styles.css?v=20261214d" />
   </head>
   <body data-palette="jade">
     <div class="player" id="player">
@@ -95,13 +95,11 @@
 
           <svg class="zen-halo" id="zen-halo" viewBox="0 0 360 360" aria-hidden="true">
             <defs>
-              <filter id="halo-glow" x="-30%" y="-30%" width="160%" height="160%">
-                <feGaussianBlur stdDeviation="3.8" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
+              <radialGradient id="pearl-glow">
+                <stop offset="0%" stop-color="var(--ink)" stop-opacity="0.72" />
+                <stop offset="45%" stop-color="var(--ink)" stop-opacity="0.22" />
+                <stop offset="100%" stop-color="var(--ink)" stop-opacity="0" />
+              </radialGradient>
             </defs>
 
             <!-- Subtle inner sanctuary ripple ring -->
@@ -111,18 +109,18 @@
             <g class="halo-tracks" id="halo-tracks"></g>
 
             <!-- Continuous fading afterglow trail (persists smoothly across cycles) -->
-            <g class="halo-trails" id="halo-trails" filter="url(#halo-glow)"></g>
+            <g class="halo-trails" id="halo-trails"></g>
 
             <!-- Dissolving echo layer used on Reset -->
-            <g class="halo-echo" id="halo-echo" filter="url(#halo-glow)"></g>
+            <g class="halo-echo" id="halo-echo"></g>
 
-            <!-- Active sweeping phase arc -->
-            <g class="halo-fills" id="halo-fills" filter="url(#halo-glow)"></g>
+            <!-- Active sweeping phase arc (soft glow + crisp core, zero SVG blur filter) -->
+            <g class="halo-fills" id="halo-fills"></g>
 
             <!-- Orbiting luminous pearl tracking exact breath progress -->
-            <g class="halo-pearl-group" id="halo-pearl" filter="url(#halo-glow)">
-              <circle class="halo-pearl-aura" cx="180" cy="18" r="10.5" />
-              <circle class="halo-pearl-core" cx="180" cy="18" r="4" />
+            <g class="halo-pearl-group" id="halo-pearl">
+              <circle class="halo-pearl-aura" cx="180" cy="18" r="15" fill="url(#pearl-glow)" />
+              <circle class="halo-pearl-core" cx="180" cy="18" r="4.1" />
             </g>
           </svg>
 
@@ -161,6 +159,6 @@
       </div>
     </div>
 
-    <script type="module" src="./app.js?v=20261214c"></script>
+    <script type="module" src="./app.js?v=20261214d"></script>
   </body>
 </html>
