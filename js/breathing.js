@@ -215,6 +215,7 @@ export class BreathingController {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.audio.stopBreathCue();
     this.visuals.setBreathEnergy(0.25);
     this.emitState();
   }
@@ -226,6 +227,7 @@ export class BreathingController {
 
   reset(emit = true) {
     this.pause();
+    this.audio.stopBreathCue();
     this.phaseIndex = 0;
     this.phaseElapsed = 0;
     this.totalElapsed = 0;
@@ -234,11 +236,12 @@ export class BreathingController {
     if (emit) this.emitState();
   }
 
-  triggerPhaseFeedback(phase) {
+  triggerPhaseFeedback(phase, isCycleEnd = false) {
     if (!phase) return;
-    this.audio.playBreathCue(phase.key);
+    this.audio.playBreathCue(phase.key, phase.duration, isCycleEnd);
     if (this.hapticsEnabled && navigator.vibrate) {
-      if (phase.key === 'inhale') navigator.vibrate(25);
+      if (isCycleEnd) navigator.vibrate([22, 50, 28]);
+      else if (phase.key === 'inhale') navigator.vibrate(25);
       else if (phase.key === 'inhale2') navigator.vibrate([18, 40, 18]);
       else if (phase.key === 'exhale') navigator.vibrate(35);
       else navigator.vibrate(14);
@@ -261,10 +264,11 @@ export class BreathingController {
       if (this.phaseElapsed >= current.duration) {
         this.phaseElapsed -= current.duration;
         this.phaseIndex = (this.phaseIndex + 1) % phases.length;
-        if (this.phaseIndex === 0) {
+        const completedCycle = this.phaseIndex === 0;
+        if (completedCycle) {
           this.cyclesCompleted += 1;
         }
-        this.triggerPhaseFeedback(phases[this.phaseIndex]);
+        this.triggerPhaseFeedback(phases[this.phaseIndex], completedCycle);
       }
 
       // Check timed session completion

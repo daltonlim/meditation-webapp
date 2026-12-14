@@ -50,7 +50,7 @@
             <path d="M19 3v4M21 5h-4"/>
           </svg>
         </button>
-        <button class="icon-btn" id="btn-focus" title="Zen Focus Mode (F)" aria-label="Toggle Zen Focus Mode">
+        <button class="icon-btn" id="btn-focus" title="Open Zen Mode (F)" aria-label="Open Zen Mode">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>
           </svg>
@@ -167,9 +167,23 @@
               <button class="chip-btn" data-mins="0">∞</button>
             </div>
             <div class="toggle-group">
-              <label class="mini-toggle">
-                <input type="checkbox" id="chk-breath-cues" checked />
-                <span>Chimes</span>
+              <label class="inline-select">
+                <span>Chime</span>
+                <select id="select-chime-mode" aria-label="Chime timing">
+                  <option value="phase">Each Phase</option>
+                  <option value="cycle">Cycle End</option>
+                  <option value="off">Off</option>
+                </select>
+              </label>
+              <label class="inline-select">
+                <span>Sound</span>
+                <select id="select-chime-style" aria-label="Chime sound style">
+                  <option value="soft">Soft Bell</option>
+                  <option value="bowl">Singing Bowl</option>
+                  <option value="wood">Temple Wood</option>
+                  <option value="drop">Water Drop</option>
+                  <option value="breath">Breath &amp; Hold</option>
+                </select>
               </label>
               <label class="mini-toggle">
                 <input type="checkbox" id="chk-haptics" checked />

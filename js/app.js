@@ -114,6 +114,18 @@ class StillwaterApp {
       if (Number.isFinite(savedMult) && savedMult >= 0.5 && savedMult <= 2.5) {
         this.breathing.setMultiplier(savedMult);
       }
+      const savedChimeMode = localStorage.getItem('stillwater_chime_mode');
+      if (savedChimeMode) {
+        this.audio.setChimeMode(savedChimeMode);
+        const modeEl = $('#select-chime-mode');
+        if (modeEl) modeEl.value = this.audio.chimeMode;
+      }
+      const savedChimeStyle = localStorage.getItem('stillwater_chime_style');
+      if (savedChimeStyle) {
+        this.audio.setChimeStyle(savedChimeStyle);
+        const styleEl = $('#select-chime-style');
+        if (styleEl) styleEl.value = this.audio.chimeStyle;
+      }
     } catch (_) {}
   }
 
@@ -180,15 +192,20 @@ class StillwaterApp {
       if (e.target.id === 'scene-modal') $('#scene-modal').classList.add('hidden');
     });
 
-    // Focus / Zen Mode
-    const toggleFocus = () => {
-      document.body.classList.toggle('focus-mode');
-      if (document.body.classList.contains('focus-mode') && this.activeView !== 'breathe' && this.activeView !== 'meditate') {
-        this.switchView('breathe');
-      }
+    // Zen Mode redirects cleanly to the dedicated /zen experience
+    const openZenMode = () => {
+      try {
+        localStorage.setItem('stillwater_breath_pattern', this.breathing.patternId);
+        localStorage.setItem('stillwater_breath_multiplier', String(this.breathing.multiplier));
+        localStorage.setItem('stillwater_simple_track', this.audio.currentTrackId);
+        localStorage.setItem('stillwater_chime_mode', this.audio.chimeMode);
+        localStorage.setItem('stillwater_chime_style', this.audio.chimeStyle);
+      } catch (_) {}
+      window.location.href = './zen/';
     };
-    $('#btn-focus').addEventListener('click', toggleFocus);
-    $('#btn-med-focus').addEventListener('click', toggleFocus);
+    this.openZenMode = openZenMode;
+    $('#btn-focus').addEventListener('click', openZenMode);
+    $('#btn-med-focus').addEventListener('click', openZenMode);
     $('#btn-exit-focus').addEventListener('click', () => document.body.classList.remove('focus-mode'));
   }
 
@@ -342,9 +359,23 @@ class StillwaterApp {
       persistMultiplier(this.breathing.multiplier);
     });
 
-    // Breath cues & haptics toggles
-    $('#chk-breath-cues').addEventListener('change', (e) => {
-      this.audio.setBreathCuesEnabled(e.target.checked);
+    // Chime timing, chime sound style & haptics
+    $('#select-chime-mode').addEventListener('change', (e) => {
+      const mode = e.target.value;
+      this.audio.setChimeMode(mode);
+      try { localStorage.setItem('stillwater_chime_mode', mode); } catch (_) {}
+      if (mode !== 'off') this.audio.previewChime(this.audio.chimeStyle);
+    });
+    $('#select-chime-style').addEventListener('change', (e) => {
+      const style = e.target.value;
+      this.audio.setChimeStyle(style);
+      try { localStorage.setItem('stillwater_chime_style', style); } catch (_) {}
+      if (this.audio.chimeMode === 'off') {
+        this.audio.setChimeMode('phase');
+        $('#select-chime-mode').value = 'phase';
+        try { localStorage.setItem('stillwater_chime_mode', 'phase'); } catch (_) {}
+      }
+      this.audio.previewChime(style);
     });
     $('#chk-haptics').addEventListener('change', (e) => {
       this.breathing.setHaptics(e.target.checked);
@@ -807,7 +838,7 @@ class StillwaterApp {
       } else if (e.key === 'm' || e.key === 'M') {
         this.audio.toggleMute();
       } else if (e.key === 'f' || e.key === 'F') {
-        document.body.classList.toggle('focus-mode');
+        this.openZenMode();
       } else if (e.key === 'Escape') {
         document.body.classList.remove('focus-mode');
         $('#scene-modal').classList.add('hidden');
@@ -816,6 +847,11 @@ class StillwaterApp {
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+const boot = () => {
   window.stillwater = new StillwaterApp();
-});
+};
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}

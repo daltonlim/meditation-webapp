@@ -63,6 +63,20 @@ export const AMBIENT_LAYERS = [
   { id: 'brown', name: 'Brown Noise', icon: 'cloud', color: '#a78bfa' }
 ];
 
+export const CHIME_STYLES = [
+  { id: 'soft', name: 'Soft Bell', shortName: 'Bell', description: 'Warm rising & falling harmonic tones' },
+  { id: 'bowl', name: 'Singing Bowl', shortName: 'Bowl', description: 'Resonant Tibetan temple bowl' },
+  { id: 'wood', name: 'Temple Wood', shortName: 'Wood', description: 'Crisp Zen wooden block tap' },
+  { id: 'drop', name: 'Water Drop', shortName: 'Drop', description: 'Crystalline gentle droplet' },
+  { id: 'breath', name: 'Breath & Hold', shortName: 'Breath', description: 'Airy inhale/exhale wave & soft hold hum' }
+];
+
+export const CHIME_MODES = [
+  { id: 'phase', name: 'Each Phase' },
+  { id: 'cycle', name: 'Cycle End' },
+  { id: 'off', name: 'Off' }
+];
+
 export const SOUND_PRESETS = [
   {
     id: 'rainy-sanctuary',
@@ -125,9 +139,12 @@ export class MeditationAudioEngine {
     };
 
     this.noiseBuffers = {};
+    this.activeBreathCueNodes = [];
     this.listeners = new Set();
     this.voiceEnabled = false;
     this.breathCuesEnabled = true;
+    this.chimeMode = 'phase'; // 'phase' | 'cycle' | 'off'
+    this.chimeStyle = 'soft'; // 'soft' | 'bowl' | 'wood' | 'drop' | 'breath'
   }
 
   onChange(fn) {
@@ -153,7 +170,9 @@ export class MeditationAudioEngine {
       layerLevels: { ...this.layerLevels },
       activeLayers,
       voiceEnabled: this.voiceEnabled,
-      breathCuesEnabled: this.breathCuesEnabled
+      breathCuesEnabled: this.breathCuesEnabled,
+      chimeMode: this.chimeMode,
+      chimeStyle: this.chimeStyle
     };
   }
 
@@ -775,10 +794,205 @@ export class MeditationAudioEngine {
     }
   }
 
-  playBreathCue(phase) {
-    if (!this.breathCuesEnabled) return;
-    this.ensureContext();
+  stopBreathCue() {
+    if (!this.ctx || !this.activeBreathCueNodes.length) {
+      this.activeBreathCueNodes = [];
+      return;
+    }
     const now = this.ctx.currentTime;
+    this.activeBreathCueNodes.forEach(({ node, gain }) => {
+      try {
+        if (gain) {
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setTargetAtTime(0.0001, now, 0.08);
+        }
+        if (node && typeof node.stop === 'function') {
+          node.stop(now + 0.35);
+        }
+      } catch (_) {}
+    });
+    this.activeBreathCueNodes = [];
+  }
+
+  setChimeMode(mode) {
+    if (!CHIME_MODES.some((m) => m.id === mode)) return;
+    this.chimeMode = mode;
+    this.breathCuesEnabled = mode !== 'off';
+    if (mode === 'off') this.stopBreathCue();
+    this.emit();
+  }
+
+  setChimeStyle(style) {
+    if (!CHIME_STYLES.some((s) => s.id === style)) return;
+    this.chimeStyle = style;
+    this.emit();
+  }
+
+  previewChime(style = this.chimeStyle) {
+    if (this.isMuted) return;
+    this.ensureContext();
+    const prevMode = this.chimeMode;
+    const prevStyle = this.chimeStyle;
+    this.chimeMode = 'phase';
+    this.chimeStyle = style;
+    this.playBreathCue('exhale', 1.6, true);
+    this.chimeMode = prevMode;
+    this.chimeStyle = prevStyle;
+  }
+
+  playBreathCue(phase, durationSec = 4, isCycleEnd = false) {
+    if (!this.breathCuesEnabled || this.chimeMode === 'off' || this.isMuted) return;
+    if (this.chimeMode === 'cycle' && !isCycleEnd) return;
+
+    this.ensureContext();
+    this.stopBreathCue();
+
+    const style = this.chimeStyle;
+    const now = this.ctx.currentTime;
+
+    if (style === 'bowl') {
+      const pitchMap = {
+        inhale: 288,
+        inhale2: 324,
+        hold: 360,
+        exhale: 240,
+        holdEmpty: 216
+      };
+      const freq = isCycleEnd ? 256 : (pitchMap[phase] || 288);
+      const dur = isCycleEnd ? 5.2 : 3.2;
+      this.triggerSingingBowl(freq, isCycleEnd ? 0.14 : 0.095, dur, this.bellBus);
+      if (isCycleEnd) {
+        setTimeout(() => {
+          if (!this.isMuted) this.triggerSingingBowl(384, 0.08, 4.2, this.bellBus);
+        }, 160);
+      }
+      return;
+    }
+
+    if (style === 'wood') {
+      const pitchMap = {
+        inhale: 540,
+        inhale2: 640,
+        hold: 460,
+        exhale: 390,
+        holdEmpty: 330
+      };
+      const playTap = (freq, delay = 0, vol = 0.16) => {
+        const t = now + delay;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq * 1.18, t);
+        osc.frequency.exponentialRampToValueAtTime(freq, t + 0.025);
+
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = freq * 1.35;
+        bp.Q.value = 3.2;
+
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
+
+        osc.connect(bp);
+        bp.connect(g);
+        g.connect(this.bellBus);
+        osc.start(t);
+        osc.stop(t + 0.22);
+      };
+      const f = pitchMap[phase] || 440;
+      playTap(f, 0, 0.16);
+      if (isCycleEnd) playTap(f * 1.25, 0.16, 0.13);
+      return;
+    }
+
+    if (style === 'drop') {
+      const pitchMap = {
+        inhale: 587.33,
+        inhale2: 698.46,
+        hold: 523.25,
+        exhale: 440.0,
+        holdEmpty: 392.0
+      };
+      const f = pitchMap[phase] || 523.25;
+      const playDrop = (freq, delay = 0) => {
+        const t = now + delay;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq * 0.72, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.35, t + 0.09);
+
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.11, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+
+        osc.connect(g);
+        g.connect(this.bellBus);
+        osc.start(t);
+        osc.stop(t + 0.38);
+      };
+      playDrop(f, 0);
+      if (isCycleEnd) playDrop(f * 1.25, 0.18);
+      return;
+    }
+
+    if (style === 'breath') {
+      const dur = Math.max(0.8, Math.min(14, Number(durationSec) || 4));
+      if (phase === 'inhale' || phase === 'inhale2' || phase === 'exhale') {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffers.pink;
+        src.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.Q.value = 1.4;
+        if (phase === 'exhale') {
+          filter.frequency.setValueAtTime(760, now);
+          filter.frequency.exponentialRampToValueAtTime(280, now + dur);
+        } else {
+          filter.frequency.setValueAtTime(300, now);
+          filter.frequency.exponentialRampToValueAtTime(840, now + dur);
+        }
+
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.22, now + Math.min(0.6, dur * 0.25));
+        g.gain.setValueAtTime(0.2, now + Math.max(0.3, dur * 0.72));
+        g.gain.linearRampToValueAtTime(0.0001, now + dur);
+
+        src.connect(filter);
+        filter.connect(g);
+        g.connect(this.bellBus);
+        src.start(now);
+        src.stop(now + dur + 0.08);
+        this.activeBreathCueNodes.push({ node: src, gain: g });
+      } else {
+        // Gentle warm stillness hum for hold / empty rest phases
+        const baseFreq = phase === 'hold' ? 293.66 : 220.0;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = baseFreq;
+
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.045, now + Math.min(0.5, dur * 0.2));
+        g.gain.setValueAtTime(0.042, now + Math.max(0.3, dur * 0.78));
+        g.gain.linearRampToValueAtTime(0.0001, now + dur);
+
+        osc.connect(g);
+        g.connect(this.bellBus);
+        osc.start(now);
+        osc.stop(now + dur + 0.08);
+        this.activeBreathCueNodes.push({ node: osc, gain: g });
+      }
+      if (isCycleEnd) {
+        this.triggerSingingBowl(324, 0.08, 3.6, this.bellBus);
+      }
+      return;
+    }
+
+    // Default: 'soft' warm rising/falling harmonic chime
     const freqMap = {
       inhale: [293.66, 392.0],   // warm rising D4 -> G4
       inhale2: [392.0, 440.0],   // gentle top-up sip
@@ -794,13 +1008,27 @@ export class MeditationAudioEngine {
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.065, now + 0.12);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+    g.gain.linearRampToValueAtTime(isCycleEnd ? 0.09 : 0.068, now + 0.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + (isCycleEnd ? 1.8 : 1.15));
 
     osc.connect(g);
     g.connect(this.bellBus);
     osc.start(now);
-    osc.stop(now + 1.25);
+    osc.stop(now + 1.9);
+
+    if (isCycleEnd) {
+      const harm = this.ctx.createOscillator();
+      harm.type = 'sine';
+      harm.frequency.value = 523.25;
+      const hg = this.ctx.createGain();
+      hg.gain.setValueAtTime(0.0001, now + 0.14);
+      hg.gain.linearRampToValueAtTime(0.055, now + 0.24);
+      hg.gain.exponentialRampToValueAtTime(0.0001, now + 2.1);
+      harm.connect(hg);
+      hg.connect(this.bellBus);
+      harm.start(now + 0.14);
+      harm.stop(now + 2.2);
+    }
   }
 
   playRippleChime() {
@@ -1067,6 +1295,8 @@ export class MeditationAudioEngine {
 
   setBreathCuesEnabled(enabled) {
     this.breathCuesEnabled = Boolean(enabled);
+    this.chimeMode = this.breathCuesEnabled ? (this.chimeMode === 'off' ? 'phase' : this.chimeMode) : 'off';
+    if (!this.breathCuesEnabled) this.stopBreathCue();
     this.emit();
   }
 

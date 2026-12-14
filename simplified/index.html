@@ -2,112 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0c0c0c" />
-    <meta name="description" content="Stillwater Simplified — Minimal breathing and ambient calm in bold fluid motion." />
-    <title>Stillwater — Simplified</title>
-    <link rel="icon" type="image/svg+xml" href="../assets/icon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="./styles.css" />
+    <meta http-equiv="refresh" content="0; url=../zen/" />
+    <title>Redirecting to Stillwater Zen…</title>
+    <script>window.location.replace('../zen/');</script>
   </head>
-  <body data-palette="lilac">
-    <div class="player" id="player">
-      <!-- WebGL Fluid Topographic Shader Backdrop -->
-      <canvas class="topo" id="topo-canvas" aria-hidden="true"></canvas>
-      <!-- Tactile Film Grain -->
-      <div class="grain" aria-hidden="true"></div>
-
-      <!-- Top Phase Progress Bar (Wrapped style) -->
-      <div class="progress" id="phase-progress" aria-hidden="true"></div>
-
-      <!-- Minimal Top Bar -->
-      <header class="topbar">
-        <a href="../" class="wordmark wordmark-sm" title="Open Full Stillwater Sanctuary">
-          <svg class="wordmark-logo" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="11" fill="currentColor" />
-            <path d="M12 4.5 C13.2 8.8 15.2 10.8 19.5 12 C15.2 13.2 13.2 15.2 12 19.5 C10.8 15.2 8.8 13.2 4.5 12 C8.8 10.8 10.8 8.8 12 4.5 Z" fill="var(--bg, #121022)" />
-          </svg>
-          <span>STILL</span><span class="wm-light">WATER</span>
-        </a>
-
-        <div class="top-right">
-          <div class="sound-picker-wrap" id="sound-picker-wrap">
-            <div class="sound-split-pill">
-              <button class="now-playing" id="btn-sound" title="Play or pause calming music">
-                <span class="bars" id="sound-bars" aria-hidden="true"><i></i><i></i><i></i></span>
-                <strong id="sound-label">Sound Off</strong>
-              </button>
-              <button class="sound-menu-trigger" id="btn-sound-menu" title="Choose background music" aria-label="Choose background music" aria-expanded="false" aria-controls="sound-menu">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </div>
-
-            <div class="sound-menu hidden" id="sound-menu" role="menu" aria-label="Background music">
-              <div class="sound-menu-head">Background Music</div>
-              <div class="sound-menu-list" id="sound-menu-list"></div>
-              <div class="sound-menu-head ambient-head">Nature Layer</div>
-              <div class="ambient-chips" id="ambient-chips">
-                <button data-ambient="none">None</button>
-                <button data-ambient="rain" class="on">Rain</button>
-                <button data-ambient="ocean">Ocean</button>
-                <button data-ambient="brown">Brown</button>
-              </div>
-            </div>
-          </div>
-          <button class="icon-btn palette-btn" id="btn-palette" title="Switch color palette" aria-label="Switch color palette">
-            <span class="palette-dot"></span>
-          </button>
-        </div>
-      </header>
-
-      <!-- Main Center Stage -->
-      <main class="stage" id="stage">
-        <div class="stage-meta">
-          <span class="t-label ink" id="pattern-summary">BOX · 4 · 4 · 4 · 4</span>
-          <span class="t-label muted" id="cycle-count"></span>
-        </div>
-
-        <button class="breath-hero" id="breath-hero" aria-label="Start or pause breathing">
-          <span class="t-hero phase-word" id="phase-word">BREATHE</span>
-          <span class="t-mega countdown" id="countdown">4</span>
-          <span class="t-body hint" id="phase-hint">Tap to begin.</span>
-        </button>
-
-        <div class="cta-row">
-          <button class="white-btn big" id="btn-toggle">Start</button>
-          <button class="ghost-btn hidden" id="btn-reset">Reset</button>
-        </div>
-      </main>
-
-      <!-- Minimal Bottom Controls -->
-      <footer class="bottombar">
-        <div class="year-tabs" id="pattern-tabs" role="group" aria-label="Breathing pattern">
-          <button class="on" data-pattern="box">Box</button>
-          <button data-pattern="478">4-7-8</button>
-          <button data-pattern="sigh">Sigh</button>
-          <button data-pattern="calm46">4-6</button>
-          <button data-pattern="coherent">5.5</button>
-        </div>
-
-        <div class="pace-pill" role="group" aria-label="Pace multiplier">
-          <button class="pace-btn" id="btn-pace-down" aria-label="Slower pace">−</button>
-          <span class="pace-readout" id="pace-readout">1×</span>
-          <button class="pace-btn" id="btn-pace-up" aria-label="Faster pace">+</button>
-        </div>
-      </footer>
-
-      <div class="hints" aria-hidden="true">
-        <kbd>Space</kbd> Start · <kbd>M</kbd> Sound · <kbd>←</kbd><kbd>→</kbd> Pace
-      </div>
-    </div>
-
-    <script type="module" src="./app.js"></script>
+  <body style="background:#0a1514;color:#9ee6d4;font-family:system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;">
+    <a href="../zen/" style="color:inherit;">Redirecting to Zen Mode…</a>
   </body>
 </html>

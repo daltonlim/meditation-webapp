@@ -1,21 +1,71 @@
 /**
- * Stillwater /simplified
- * Minimal breathing & calm experience styled with Spotify Wrapped 2026's
- * WebGL fluid topographic bands, Archivo extended typography, and bold palettes.
+ * Stillwater /zen
+ * Minimalist Zen breathing experience combining serene Zen color palettes,
+ * WebGL fluid topographic ribbons, Archivo typography, selectable music,
+ * nature layers, and customizable phase / cycle-end chimes.
  */
 
-import { MeditationAudioEngine, MUSIC_TRACKS } from '../js/audio-engine.js';
+import { MeditationAudioEngine, MUSIC_TRACKS, CHIME_STYLES } from '../js/audio-engine.js';
 import { BreathingController } from '../js/breathing.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
-/* ---------- Wrapped 2026 Palettes & WebGL Topo Shader ---------- */
+/* ---------- Serene Zen Palettes & WebGL Topo Shader ---------- */
 
-const PALETTES = [
-  { name: 'lilac', bg: '#121022', a: '#4038ff', b: '#8fc23a', c: '#7d83ff', d: '#cfcbff', ink: '#a99dff', mode: [0, 1, 0, 0, 0.25], density: 1.5, flow: 0.55 },
-  { name: 'lime',  bg: '#121610', a: '#ff5a48', b: '#6f63ff', c: '#8fe8ff', d: '#eef6ff', ink: '#d4f66a', mode: [1, 0, 0, 0, 0.2],  density: 1.45, flow: 0.5 },
-  { name: 'coral', bg: '#1a1311', a: '#e8473c', b: '#2fe36b', c: '#3f7dff', d: '#c9ecff', ink: '#ff8b7a', mode: [0, 0, 1, 0, 0.2],  density: 1.55, flow: 0.52 }
+const ZEN_PALETTES = [
+  {
+    name: 'jade',
+    label: 'Jade Mist',
+    bg: '#0a1514',
+    a: '#174542',
+    b: '#2f6e62',
+    c: '#5fa090',
+    d: '#b5ddd2',
+    ink: '#9ee6d4',
+    mode: [0, 1, 0, 0, 0.22],
+    density: 1.32,
+    flow: 0.34
+  },
+  {
+    name: 'lotus',
+    label: 'Indigo Lotus',
+    bg: '#0c1020',
+    a: '#23305e',
+    b: '#474f85',
+    c: '#777db5',
+    d: '#c6cbf0',
+    ink: '#b8c1ff',
+    mode: [0, 0, 1, 0, 0.2],
+    density: 1.3,
+    flow: 0.32
+  },
+  {
+    name: 'sand',
+    label: 'Warm Sand',
+    bg: '#16120f',
+    a: '#54382a',
+    b: '#805c43',
+    c: '#b08b67',
+    d: '#e2cfb8',
+    ink: '#e8cba8',
+    mode: [1, 0, 0, 0, 0.22],
+    density: 1.28,
+    flow: 0.30
+  },
+  {
+    name: 'sea',
+    label: 'Deep Sea',
+    bg: '#07121b',
+    a: '#143854',
+    b: '#26627c',
+    c: '#5594ab',
+    d: '#bcdde8',
+    ink: '#9ad7ec',
+    mode: [0, 1, 0, 0, 0.24],
+    density: 1.34,
+    flow: 0.33
+  }
 ];
 
 function hexToRgb(hex) {
@@ -66,11 +116,11 @@ float fbm(vec2 p) {
 
 vec3 ramp(float t) {
   vec3 c = uBg;
-  c = mix(c, uA, smoothstep(0.00, 0.22, t));
-  c = mix(c, uB, smoothstep(0.22, 0.42, t));
-  c = mix(c, uC, smoothstep(0.42, 0.62, t));
-  c = mix(c, uD, smoothstep(0.62, 0.80, t));
-  c = mix(c, uBg, smoothstep(0.86, 1.0, t));
+  c = mix(c, uA, smoothstep(0.00, 0.24, t));
+  c = mix(c, uB, smoothstep(0.24, 0.46, t));
+  c = mix(c, uC, smoothstep(0.46, 0.68, t));
+  c = mix(c, uD, smoothstep(0.68, 0.84, t));
+  c = mix(c, uBg, smoothstep(0.88, 1.0, t));
   return c;
 }
 
@@ -81,9 +131,9 @@ void main() {
   p.x *= asp;
   float t = uTime * uFlow;
 
-  vec2 q = vec2(fbm(p * 1.3 + vec2(0.0, t * 0.08)), fbm(p * 1.3 + vec2(5.2, -t * 0.07)));
-  vec2 w = p + (q - 0.5) * (0.45 + uLevel * 0.42);
-  float n = fbm(w * 1.5 + t * 0.04);
+  vec2 q = vec2(fbm(p * 1.25 + vec2(0.0, t * 0.07)), fbm(p * 1.25 + vec2(5.2, -t * 0.06)));
+  vec2 w = p + (q - 0.5) * (0.42 + uLevel * 0.36);
+  float n = fbm(w * 1.45 + t * 0.035);
 
   float hE = smoothstep(0.26, 0.72, abs(w.y) + (n - 0.5) * 0.3) * 1.05 + (n - 0.5) * 0.12;
 
@@ -91,28 +141,28 @@ void main() {
   vec2 rs = asp > 1.0 ? vec2(1.15, 0.8) : vec2(0.9, 1.15);
   float d1 = length((w - rc) * rs);
   float d2 = length((w + rc) * rs);
-  float hR = max(1.0 - d1 * 1.3, 1.0 - d2 * 1.3) + (n - 0.5) * 0.14 - uBass * 0.06;
+  float hR = max(1.0 - d1 * 1.3, 1.0 - d2 * 1.3) + (n - 0.5) * 0.14 - uBass * 0.05;
 
   vec2 c = vec2(0.2, 0.42);
   vec2 dv = w - c;
   float r = length(dv);
-  float ang = atan(dv.y, dv.x) + r * 3.5 - t * 0.15;
+  float ang = atan(dv.y, dv.x) + r * 3.2 - t * 0.12;
   vec2 sw = c + r * vec2(cos(ang), sin(ang));
   float mask = smoothstep(0.12, 0.6, length(w * vec2(0.5, 1.0)));
-  float hS = (fbm(sw * 1.4 + 3.0) * 1.25 - 0.1 + abs(w.y) * 0.3) * mask;
+  float hS = (fbm(sw * 1.35 + 3.0) * 1.25 - 0.1 + abs(w.y) * 0.3) * mask;
 
   float hF = (n * 1.35 - 0.1) * (0.15 + 0.85 * mask);
   float hC = 1.0 - length(w) * 2.1 + (n - 0.5) * 0.25;
 
   float h = dot(uW, vec4(hE, hR, hS, hF)) + uCenter * hC;
-  h += (uLevel * 0.26 + uBass * 0.14) * smoothstep(0.0, 0.3, h);
+  h += (uLevel * 0.22 + uBass * 0.12) * smoothstep(0.0, 0.3, h);
 
-  float k = h * uDensity - t * 0.08;
+  float k = h * uDensity - t * 0.07;
   float band = fract(k);
-  float amp = smoothstep(0.05, 0.4, h);
+  float amp = smoothstep(0.06, 0.42, h);
   vec3 col = mix(uBg, ramp(band), amp);
 
-  col *= 1.0 - 0.32 * length((uv - 0.5) * vec2(0.8, 1.0));
+  col *= 1.0 - 0.34 * length((uv - 0.5) * vec2(0.8, 1.0));
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -122,7 +172,7 @@ class TopoBackdrop {
     this.paletteIdx = 0;
     this.breathEnergy = 0.2;
     this.targetBreathEnergy = 0.2;
-    this.target = this.toVec(PALETTES[0]);
+    this.target = this.toVec(ZEN_PALETTES[0]);
     this.cur = this.target.slice();
     this.initGL();
   }
@@ -141,11 +191,13 @@ class TopoBackdrop {
   }
 
   setPalette(idx) {
-    this.paletteIdx = idx % PALETTES.length;
-    const p = PALETTES[this.paletteIdx];
+    this.paletteIdx = ((idx % ZEN_PALETTES.length) + ZEN_PALETTES.length) % ZEN_PALETTES.length;
+    const p = ZEN_PALETTES[this.paletteIdx];
     this.target = this.toVec(p);
     document.body.dataset.palette = p.name;
-    try { localStorage.setItem('stillwater_simple_palette', String(this.paletteIdx)); } catch (_) {}
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute('content', p.bg);
+    try { localStorage.setItem('stillwater_zen_palette', String(this.paletteIdx)); } catch (_) {}
   }
 
   setBreathEnergy(val) {
@@ -205,14 +257,14 @@ class TopoBackdrop {
       }
 
       for (let i = 0; i < this.cur.length; i++) {
-        this.cur[i] += (this.target[i] - this.cur[i]) * 0.04;
+        this.cur[i] += (this.target[i] - this.cur[i]) * 0.035;
       }
-      this.breathEnergy += (this.targetBreathEnergy - this.breathEnergy) * 0.08;
+      this.breathEnergy += (this.targetBreathEnergy - this.breathEnergy) * 0.07;
 
       gl.uniform2f(uni.res, w, h);
       gl.uniform1f(uni.time, (performance.now() - start) / 1000);
-      gl.uniform1f(uni.level, this.breathEnergy * 0.7);
-      gl.uniform1f(uni.bass, this.breathEnergy * 0.55);
+      gl.uniform1f(uni.level, this.breathEnergy * 0.65);
+      gl.uniform1f(uni.bass, this.breathEnergy * 0.5);
       gl.uniform3f(uni.bg, this.cur[0], this.cur[1], this.cur[2]);
       gl.uniform3f(uni.a, this.cur[3], this.cur[4], this.cur[5]);
       gl.uniform3f(uni.b, this.cur[6], this.cur[7], this.cur[8]);
@@ -230,7 +282,7 @@ class TopoBackdrop {
   }
 }
 
-/* ---------- Simplified App Controller ---------- */
+/* ---------- Zen Mode App Controller ---------- */
 
 const SIMPLE_TRACKS = MUSIC_TRACKS.map((t) => ({
   id: t.id,
@@ -245,7 +297,7 @@ const AMBIENT_MODES = {
   brown: { rain: 0,    ocean: 0,    forest: 0, hearth: 0, brown: 0.35 }
 };
 
-class SimplifiedStillwater {
+class ZenStillwater {
   constructor() {
     this.topo = new TopoBackdrop($('#topo-canvas'));
     this.audio = new MeditationAudioEngine();
@@ -257,7 +309,6 @@ class SimplifiedStillwater {
       visuals: this.topo,
       onSessionComplete: () => {}
     });
-    // Endless calm loop in simplified mode
     this.breathing.setDurationMinutes(0);
 
     this.lastPhaseCount = 0;
@@ -265,11 +316,14 @@ class SimplifiedStillwater {
   }
 
   init() {
-    // Restore saved palette, pace multiplier, track, and ambient layer
     try {
-      const savedPalette = Number(localStorage.getItem('stillwater_simple_palette'));
+      const savedPalette = Number(localStorage.getItem('stillwater_zen_palette'));
       if (Number.isInteger(savedPalette) && savedPalette >= 0) {
         this.topo.setPalette(savedPalette);
+      }
+      const savedPattern = localStorage.getItem('stillwater_breath_pattern');
+      if (savedPattern && ['box', '478', 'sigh', 'calm46', 'coherent'].includes(savedPattern)) {
+        this.breathing.setPattern(savedPattern);
       }
       const savedMult = Number(localStorage.getItem('stillwater_breath_multiplier'));
       if (Number.isFinite(savedMult) && savedMult >= 0.5 && savedMult <= 2.5) {
@@ -283,9 +337,18 @@ class SimplifiedStillwater {
       if (savedAmb && AMBIENT_MODES[savedAmb]) {
         this.applyAmbientLevels(savedAmb, false);
       }
+      const savedChimeMode = localStorage.getItem('stillwater_chime_mode');
+      if (savedChimeMode) {
+        this.audio.setChimeMode(savedChimeMode);
+      }
+      const savedChimeStyle = localStorage.getItem('stillwater_chime_style');
+      if (savedChimeStyle) {
+        this.audio.setChimeStyle(savedChimeStyle);
+      }
     } catch (_) {}
 
     this.renderSoundMenuList();
+    this.renderChimeStyleChips();
     this.bindUI();
     this.audio.onChange((st) => this.renderAudio(st));
     this.breathing.onUpdate((st) => this.renderBreathing(st));
@@ -319,6 +382,12 @@ class SimplifiedStillwater {
     `).join('');
   }
 
+  renderChimeStyleChips() {
+    $('#chime-style-chips').innerHTML = CHIME_STYLES.map((c) => `
+      <button data-chime-style="${c.id}" title="${c.description}">${c.shortName}</button>
+    `).join('');
+  }
+
   renderAmbientChips() {
     $$('#ambient-chips [data-ambient]').forEach((btn) => {
       btn.classList.toggle('on', btn.dataset.ambient === this.ambientMode);
@@ -341,6 +410,7 @@ class SimplifiedStillwater {
       const btn = e.target.closest('[data-pattern]');
       if (!btn) return;
       this.breathing.setPattern(btn.dataset.pattern);
+      try { localStorage.setItem('stillwater_breath_pattern', btn.dataset.pattern); } catch (_) {}
     });
 
     // Pace multiplier stepper
@@ -356,7 +426,7 @@ class SimplifiedStillwater {
       persistMult();
     });
 
-    // Sound play/pause & quick music picker popover
+    // Sound play/pause & picker popover
     $('#btn-sound').addEventListener('click', () => this.audio.togglePlay());
     $('#btn-sound-menu').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -382,13 +452,36 @@ class SimplifiedStillwater {
       this.applyAmbientLevels(btn.dataset.ambient, true);
     });
 
+    // Phase & Cycle-End Chime timing + sound selection
+    $('#chime-mode-chips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-chime-mode]');
+      if (!btn) return;
+      const mode = btn.dataset.chimeMode;
+      this.audio.setChimeMode(mode);
+      try { localStorage.setItem('stillwater_chime_mode', mode); } catch (_) {}
+      if (mode !== 'off') this.audio.previewChime(this.audio.chimeStyle);
+    });
+
+    $('#chime-style-chips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-chime-style]');
+      if (!btn) return;
+      const style = btn.dataset.chimeStyle;
+      this.audio.setChimeStyle(style);
+      if (this.audio.chimeMode === 'off') {
+        this.audio.setChimeMode('phase');
+        try { localStorage.setItem('stillwater_chime_mode', 'phase'); } catch (_) {}
+      }
+      try { localStorage.setItem('stillwater_chime_style', style); } catch (_) {}
+      this.audio.previewChime(style);
+    });
+
     document.addEventListener('pointerdown', (e) => {
       if (!e.target.closest('#sound-picker-wrap')) {
         this.setSoundMenuOpen(false);
       }
     });
 
-    // Palette switcher (lilac -> lime -> coral)
+    // Zen palette switcher (jade -> lotus -> sand -> sea)
     $('#btn-palette').addEventListener('click', () => {
       this.topo.setPalette(this.topo.paletteIdx + 1);
     });
@@ -421,13 +514,18 @@ class SimplifiedStillwater {
     $$('#sound-menu-list [data-track]').forEach((btn) => {
       btn.classList.toggle('on', btn.dataset.track === state.currentTrackId);
     });
+    $$('#chime-mode-chips [data-chime-mode]').forEach((btn) => {
+      btn.classList.toggle('on', btn.dataset.chimeMode === state.chimeMode);
+    });
+    $$('#chime-style-chips [data-chime-style]').forEach((btn) => {
+      btn.classList.toggle('on', btn.dataset.chimeStyle === state.chimeStyle);
+    });
     this.renderAmbientChips();
   }
 
   renderBreathing(state) {
     const { running, pattern, phase, phaseIndex, progress, remainingPhase, orbScale, cyclesCompleted, totalElapsed, multiplier } = state;
 
-    // Top phase progress bar segments
     const bar = $('#phase-progress');
     if (this.lastPhaseCount !== pattern.phases.length) {
       this.lastPhaseCount = pattern.phases.length;
@@ -448,11 +546,9 @@ class SimplifiedStillwater {
       }
     });
 
-    // Header summary
     $('#pattern-summary').textContent = `${pattern.name.toUpperCase()} · ${pattern.ratio}`;
     $('#cycle-count').textContent = cyclesCompleted > 0 ? `${cyclesCompleted} ${cyclesCompleted === 1 ? 'CYCLE' : 'CYCLES'}` : '';
 
-    // Center hero readout & subtle breathing scale
     const heroScale = running ? 0.92 + (orbScale - 0.56) * 0.34 : 1;
     $('#breath-hero').style.transform = `scale(${heroScale.toFixed(4)})`;
 
@@ -470,18 +566,21 @@ class SimplifiedStillwater {
       $('#btn-reset').classList.remove('hidden');
     }
 
-    // Active pattern pill
     $$('#pattern-tabs [data-pattern]').forEach((btn) => {
       btn.classList.toggle('on', btn.dataset.pattern === pattern.id);
     });
 
-    // Pace multiplier stepper
     $('#pace-readout').textContent = `${multiplier}×`;
     $('#btn-pace-down').disabled = multiplier <= 0.5;
     $('#btn-pace-up').disabled = multiplier >= 2.5;
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  window.stillwaterSimple = new SimplifiedStillwater();
-});
+const boot = () => {
+  window.stillwaterZen = new ZenStillwater();
+};
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}
