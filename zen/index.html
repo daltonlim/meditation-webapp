@@ -4,13 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0a1514" />
-    <meta name="description" content="Stillwater Zen — Minimalist breathing sanctuary with fluid Zen visuals, selectable phase & cycle chimes, and calming ambient sound." />
+    <meta name="description" content="Stillwater Zen — Minimalist breathing sanctuary with serene Zen typography, organic halo progress, fluid visuals, and calming chimes." />
     <title>Stillwater — Zen Mode</title>
     <link rel="icon" type="image/svg+xml" href="../assets/icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
@@ -22,17 +22,16 @@
       <!-- Subtle Tactile Film Grain -->
       <div class="grain" aria-hidden="true"></div>
 
-      <!-- Top Phase Progress Bar -->
-      <div class="progress" id="phase-progress" aria-hidden="true"></div>
-
       <!-- Minimal Top Bar -->
       <header class="topbar">
-        <a href="../" class="wordmark wordmark-sm" title="Return to Full Stillwater Sanctuary">
+        <a href="../" class="wordmark" title="Return to Full Stillwater Sanctuary">
           <svg class="wordmark-logo" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="11" fill="currentColor" />
-            <path d="M12 4.5 C13.2 8.8 15.2 10.8 19.5 12 C15.2 13.2 13.2 15.2 12 19.5 C10.8 15.2 8.8 13.2 4.5 12 C8.8 10.8 10.8 8.8 12 4.5 Z" fill="var(--bg, #0a1514)" />
+            <circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.55" />
+            <path d="M12 4.8 C13 9 15 11 19.2 12 C15 13 13 15 12 19.2 C11 15 9 13 4.8 12 C9 11 11 9 12 4.8 Z" fill="currentColor" />
           </svg>
-          <span>ZEN</span><span class="wm-light">MODE</span>
+          <span class="wm-brand">Stillwater</span>
+          <span class="wm-sep" aria-hidden="true">·</span>
+          <span class="wm-sub">zen</span>
         </a>
 
         <div class="top-right">
@@ -43,7 +42,7 @@
                 <strong id="sound-label">Sound Off</strong>
               </button>
               <button class="sound-menu-trigger" id="btn-sound-menu" title="Choose music, nature & chimes" aria-label="Choose music, nature and chimes" aria-expanded="false" aria-controls="sound-menu">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="6 9 12 15 18 9" />
                 </svg>
               </button>
@@ -80,18 +79,48 @@
       <!-- Main Center Stage -->
       <main class="stage" id="stage">
         <div class="stage-meta">
-          <span class="t-label ink" id="pattern-summary">BOX · 4 · 4 · 4 · 4</span>
+          <span class="t-label ink" id="pattern-summary">Box · 4 · 4 · 4 · 4</span>
           <span class="t-label muted" id="cycle-count"></span>
         </div>
 
-        <button class="breath-hero" id="breath-hero" aria-label="Start or pause breathing">
-          <span class="t-hero phase-word" id="phase-word">BREATHE</span>
-          <span class="t-mega countdown" id="countdown">4</span>
-          <span class="t-body hint" id="phase-hint">Tap to begin.</span>
+        <!-- Organic Zen Enso Halo & Breathing Sanctuary Core -->
+        <button class="zen-sanctuary" id="breath-hero" aria-label="Start or pause breathing">
+          <span class="zen-aura" id="zen-aura" aria-hidden="true"></span>
+
+          <svg class="zen-halo" id="zen-halo" viewBox="0 0 360 360" aria-hidden="true">
+            <defs>
+              <filter id="halo-glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="3.8" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            <!-- Subtle inner sanctuary ripple ring -->
+            <circle class="halo-inner-ring" cx="180" cy="180" r="144" />
+
+            <!-- Dynamic proportional phase arcs rendered by JS -->
+            <g class="halo-tracks" id="halo-tracks"></g>
+            <g class="halo-fills" id="halo-fills" filter="url(#halo-glow)"></g>
+
+            <!-- Orbiting luminous pearl tracking exact breath progress -->
+            <g class="halo-pearl-group" id="halo-pearl" filter="url(#halo-glow)">
+              <circle class="halo-pearl-aura" cx="180" cy="18" r="10.5" />
+              <circle class="halo-pearl-core" cx="180" cy="18" r="4" />
+            </g>
+          </svg>
+
+          <span class="zen-core" id="zen-core">
+            <span class="t-hero phase-word" id="phase-word">Breathe</span>
+            <span class="t-mega countdown" id="countdown">4</span>
+            <span class="t-body hint" id="phase-hint">Tap to begin</span>
+          </span>
         </button>
 
         <div class="cta-row">
-          <button class="white-btn big" id="btn-toggle">Start</button>
+          <button class="white-btn" id="btn-toggle">Begin</button>
           <button class="ghost-btn hidden" id="btn-reset">Reset</button>
         </div>
       </main>
@@ -114,7 +143,7 @@
       </footer>
 
       <div class="hints" aria-hidden="true">
-        <kbd>Space</kbd> Start · <kbd>M</kbd> Sound · <kbd>←</kbd><kbd>→</kbd> Pace
+        <kbd>Space</kbd> Begin · <kbd>M</kbd> Sound · <kbd>←</kbd><kbd>→</kbd> Pace
       </div>
     </div>
 

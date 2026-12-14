@@ -1,8 +1,9 @@
 /**
  * Stillwater /zen
  * Minimalist Zen breathing experience combining serene Zen color palettes,
- * WebGL fluid topographic ribbons, Archivo typography, selectable music,
- * nature layers, and customizable phase / cycle-end chimes.
+ * WebGL fluid topographic ribbons, Cormorant Garamond editorial serif typography,
+ * organic Zen Enso halo progress ring, selectable music, nature layers,
+ * and customizable phase / cycle-end chimes.
  */
 
 import { MeditationAudioEngine, MUSIC_TRACKS, CHIME_STYLES } from '../js/audio-engine.js';
@@ -10,6 +11,23 @@ import { BreathingController } from '../js/breathing.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const HALO_CX = 180;
+const HALO_CY = 180;
+const HALO_R = 162;
+
+function polarToCartesian(cx, cy, r, angleDeg) {
+  const rad = (angleDeg * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function describeArc(cx, cy, r, startDeg, endDeg) {
+  const start = polarToCartesian(cx, cy, r, startDeg);
+  const end = polarToCartesian(cx, cy, r, endDeg);
+  const largeArc = endDeg - startDeg > 180 ? 1 : 0;
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+}
 
 /* ---------- Serene Zen Palettes & WebGL Topo Shader ---------- */
 
@@ -311,7 +329,8 @@ class ZenStillwater {
     });
     this.breathing.setDurationMinutes(0);
 
-    this.lastPhaseCount = 0;
+    this.haloGeomKey = '';
+    this.haloSegments = [];
     this.init();
   }
 
@@ -523,43 +542,113 @@ class ZenStillwater {
     this.renderAmbientChips();
   }
 
+  ensureHaloGeometry(phases) {
+    const key = phases.map((p) => p.duration.toFixed(2)).join('|');
+    if (this.haloGeomKey === key) return;
+    this.haloGeomKey = key;
+
+    const tracksGroup = $('#halo-tracks');
+    const fillsGroup = $('#halo-fills');
+    tracksGroup.innerHTML = '';
+    fillsGroup.innerHTML = '';
+
+    const count = phases.length;
+    const gapDeg = count <= 2 ? 9 : 7;
+    const totalDur = phases.reduce((sum, p) => sum + Math.max(0.1, p.duration), 0);
+    const availDeg = 360 - count * gapDeg;
+    let cursor = -90 + gapDeg / 2;
+
+    this.haloSegments = phases.map((p) => {
+      const span = availDeg * (Math.max(0.1, p.duration) / totalDur);
+      const startDeg = cursor;
+      const endDeg = cursor + span;
+      cursor = endDeg + gapDeg;
+
+      const d = describeArc(HALO_CX, HALO_CY, HALO_R, startDeg, endDeg);
+
+      const track = document.createElementNS(SVG_NS, 'path');
+      track.setAttribute('class', 'halo-track');
+      track.setAttribute('d', d);
+      tracksGroup.appendChild(track);
+
+      const fill = document.createElementNS(SVG_NS, 'path');
+      fill.setAttribute('class', 'halo-fill');
+      fill.setAttribute('d', d);
+      fill.setAttribute('pathLength', '100');
+      fill.setAttribute('stroke-dasharray', '100');
+      fill.setAttribute('stroke-dashoffset', '100');
+      fill.style.opacity = '0';
+      fillsGroup.appendChild(fill);
+
+      return { startDeg, endDeg, span, fill };
+    });
+  }
+
   renderBreathing(state) {
     const { running, pattern, phase, phaseIndex, progress, remainingPhase, orbScale, cyclesCompleted, totalElapsed, multiplier } = state;
 
-    const bar = $('#phase-progress');
-    if (this.lastPhaseCount !== pattern.phases.length) {
-      this.lastPhaseCount = pattern.phases.length;
-      bar.innerHTML = pattern.phases.map(() => '<i><b></b></i>').join('');
-    }
-    const segs = Array.from(bar.children);
-    segs.forEach((seg, i) => {
-      const fill = seg.firstElementChild;
-      seg.classList.toggle('done', totalElapsed > 0 && i < phaseIndex);
-      if (totalElapsed === 0) {
-        fill.style.width = '0%';
+    this.ensureHaloGeometry(pattern.phases);
+
+    const isIdle = !running && totalElapsed === 0;
+    $('#breath-hero').classList.toggle('is-idle', isIdle);
+
+    // Update radial Zen halo phase arcs
+    this.haloSegments.forEach((seg, i) => {
+      const isDone = !isIdle && i < phaseIndex;
+      seg.fill.classList.toggle('done', isDone);
+      if (isIdle) {
+        seg.fill.setAttribute('stroke-dashoffset', '100');
+        seg.fill.style.opacity = '0';
       } else if (i < phaseIndex) {
-        fill.style.width = '100%';
+        seg.fill.setAttribute('stroke-dashoffset', '0');
+        seg.fill.style.opacity = '0.44';
       } else if (i === phaseIndex) {
-        fill.style.width = `${(progress * 100).toFixed(1)}%`;
+        const pct = Math.max(0, Math.min(100, progress * 100));
+        seg.fill.setAttribute('stroke-dashoffset', (100 - pct).toFixed(2));
+        seg.fill.style.opacity = pct > 0.35 ? '1' : '0';
       } else {
-        fill.style.width = '0%';
+        seg.fill.setAttribute('stroke-dashoffset', '100');
+        seg.fill.style.opacity = '0';
       }
     });
 
-    $('#pattern-summary').textContent = `${pattern.name.toUpperCase()} · ${pattern.ratio}`;
-    $('#cycle-count').textContent = cyclesCompleted > 0 ? `${cyclesCompleted} ${cyclesCompleted === 1 ? 'CYCLE' : 'CYCLES'}` : '';
+    // Position the luminous orbiting pearl along the active phase arc
+    const activeSeg = this.haloSegments[isIdle ? 0 : Math.min(phaseIndex, this.haloSegments.length - 1)];
+    if (activeSeg) {
+      const angle = isIdle ? activeSeg.startDeg : activeSeg.startDeg + activeSeg.span * progress;
+      const pt = polarToCartesian(HALO_CX, HALO_CY, HALO_R, angle);
+      const pearlGroup = $('#halo-pearl');
+      const auraCircle = pearlGroup.firstElementChild;
+      const coreCircle = pearlGroup.lastElementChild;
+      auraCircle.setAttribute('cx', pt.x.toFixed(2));
+      auraCircle.setAttribute('cy', pt.y.toFixed(2));
+      coreCircle.setAttribute('cx', pt.x.toFixed(2));
+      coreCircle.setAttribute('cy', pt.y.toFixed(2));
+    }
 
-    const heroScale = running ? 0.92 + (orbScale - 0.56) * 0.34 : 1;
-    $('#breath-hero').style.transform = `scale(${heroScale.toFixed(4)})`;
+    // Subtle breath-synchronized aura and core scaling
+    const normBreath = (orbScale - 0.56) / 0.44; // ~0..1
+    const auraScale = running ? 0.84 + normBreath * 0.36 : 0.96;
+    const coreScale = running ? 0.96 + normBreath * 0.08 : 1;
+    const innerRingScale = running ? 0.92 + normBreath * 0.14 : 1;
 
-    if (!running && totalElapsed === 0) {
-      $('#phase-word').textContent = 'BREATHE';
+    $('#zen-aura').style.transform = `scale(${auraScale.toFixed(4)})`;
+    $('#zen-aura').style.opacity = running ? (0.55 + normBreath * 0.45).toFixed(2) : '0.6';
+    $('#zen-core').style.transform = `scale(${coreScale.toFixed(4)})`;
+    const innerRing = $('.halo-inner-ring');
+    if (innerRing) innerRing.style.transform = `scale(${innerRingScale.toFixed(4)})`;
+
+    $('#pattern-summary').textContent = `${pattern.name} · ${pattern.ratio}`;
+    $('#cycle-count').textContent = cyclesCompleted > 0 ? `${cyclesCompleted} ${cyclesCompleted === 1 ? 'cycle' : 'cycles'}` : '';
+
+    if (isIdle) {
+      $('#phase-word').textContent = 'Breathe';
       $('#countdown').textContent = Math.ceil(pattern.phases[0].duration);
-      $('#phase-hint').textContent = 'Tap to begin.';
-      $('#btn-toggle').textContent = 'Start';
+      $('#phase-hint').textContent = 'Tap to begin';
+      $('#btn-toggle').textContent = 'Begin';
       $('#btn-reset').classList.add('hidden');
     } else {
-      $('#phase-word').textContent = phase.label.toUpperCase();
+      $('#phase-word').textContent = phase.label;
       $('#countdown').textContent = Math.max(1, Math.ceil(remainingPhase));
       $('#phase-hint').textContent = phase.hint;
       $('#btn-toggle').textContent = running ? 'Pause' : 'Resume';
