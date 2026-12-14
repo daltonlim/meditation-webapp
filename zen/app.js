@@ -134,11 +134,12 @@ float fbm(vec2 p) {
 
 vec3 ramp(float t) {
   vec3 c = uBg;
-  c = mix(c, uA, smoothstep(0.00, 0.24, t));
-  c = mix(c, uB, smoothstep(0.24, 0.46, t));
-  c = mix(c, uC, smoothstep(0.46, 0.68, t));
-  c = mix(c, uD, smoothstep(0.68, 0.84, t));
-  c = mix(c, uBg, smoothstep(0.88, 1.0, t));
+  c = mix(c, uA, smoothstep(0.00, 0.22, t));
+  c = mix(c, uB, smoothstep(0.20, 0.42, t));
+  c = mix(c, uC, smoothstep(0.38, 0.58, t));
+  c = mix(c, uD, smoothstep(0.54, 0.68, t));
+  c = mix(c, uB, smoothstep(0.68, 0.84, t));
+  c = mix(c, uBg, smoothstep(0.80, 1.00, t));
   return c;
 }
 
@@ -722,15 +723,15 @@ class ZenStillwater {
         return;
       }
 
-      // 1) Continuous fading afterglow for every segment that has completed at least once
+      // 1) Continuous gently-fading afterglow for every segment completed at least once
+      //    Never resets on cycle wrap — each arc fades smoothly over a full cycle behind the pearl
       const hasCompletedOnce = cyclesCompleted > 0 || i < phaseIndex;
       if (hasCompletedOnce) {
         let delta = cycleU - seg.endFrac;
         if (delta < 0) delta += 1;
-        // Clamp tiny floating-point wrap at 1.0
         const t = Math.max(0, Math.min(1, delta));
-        const trailOpacity = Math.pow(1 - t, 1.85);
-        const trailWidth = 1.5 + 1.1 * Math.pow(1 - t, 1.2);
+        const trailOpacity = Math.pow(1 - t, 1.35);
+        const trailWidth = 1.45 + 1.15 * Math.pow(1 - t, 1.15);
         seg.trail.style.opacity = trailOpacity.toFixed(3);
         seg.trail.style.strokeWidth = trailWidth.toFixed(2);
       } else {
@@ -741,7 +742,8 @@ class ZenStillwater {
       if (i === phaseIndex) {
         const pct = Math.max(0, Math.min(100, progress * 100));
         seg.fill.setAttribute('stroke-dashoffset', (100 - pct).toFixed(2));
-        seg.fill.style.opacity = pct > 0.35 ? '1' : '0';
+        const entryFade = Math.min(1, pct / 3);
+        seg.fill.style.opacity = pct > 0.1 ? entryFade.toFixed(3) : '0';
       } else {
         seg.fill.setAttribute('stroke-dashoffset', '100');
         seg.fill.style.opacity = '0';
