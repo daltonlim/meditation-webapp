@@ -140,6 +140,23 @@
             </button>
           </div>
 
+          <!-- Breathing Pace Multiplier -->
+          <div class="pace-row" aria-label="Breathing pace multiplier">
+            <div class="pace-label-wrap">
+              <span class="pace-title">Pace</span>
+              <span class="pace-value" id="breath-multiplier-readout">1×</span>
+            </div>
+            <div class="pace-controls" id="breath-multiplier-controls">
+              <button class="chip-btn pace-step-btn" id="btn-pace-down" title="Decrease pace (-0.25x)" aria-label="Decrease multiplier">−</button>
+              <button class="chip-btn" data-mult="0.75">0.75×</button>
+              <button class="chip-btn active" data-mult="1">1×</button>
+              <button class="chip-btn" data-mult="1.25">1.25×</button>
+              <button class="chip-btn" data-mult="1.5">1.5×</button>
+              <button class="chip-btn" data-mult="2">2×</button>
+              <button class="chip-btn pace-step-btn" id="btn-pace-up" title="Increase pace (+0.25x)" aria-label="Increase multiplier">+</button>
+            </div>
+          </div>
+
           <!-- Session Duration & Toggles -->
           <div class="options-row">
             <div class="pill-group" id="breath-duration-pills" role="group" aria-label="Breathing session duration">

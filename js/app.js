@@ -110,6 +110,10 @@ class StillwaterApp {
       if (localStorage.getItem('stillwater_mood_hidden') === '1') {
         $('#mood-strip').classList.add('hidden');
       }
+      const savedMult = Number(localStorage.getItem('stillwater_breath_multiplier'));
+      if (Number.isFinite(savedMult) && savedMult >= 0.5 && savedMult <= 2.5) {
+        this.breathing.setMultiplier(savedMult);
+      }
     } catch (_) {}
   }
 
@@ -318,6 +322,26 @@ class StillwaterApp {
       $$('#breath-duration-pills .chip-btn').forEach((b) => b.classList.toggle('active', b === btn));
     });
 
+    // Breathing pace multiplier controls
+    const persistMultiplier = (val) => {
+      try { localStorage.setItem('stillwater_breath_multiplier', String(val)); } catch (_) {}
+    };
+    $('#breath-multiplier-controls').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mult]');
+      if (!btn) return;
+      const val = Number(btn.dataset.mult);
+      this.breathing.setMultiplier(val);
+      persistMultiplier(this.breathing.multiplier);
+    });
+    $('#btn-pace-down').addEventListener('click', () => {
+      this.breathing.stepMultiplier(-0.25);
+      persistMultiplier(this.breathing.multiplier);
+    });
+    $('#btn-pace-up').addEventListener('click', () => {
+      this.breathing.stepMultiplier(0.25);
+      persistMultiplier(this.breathing.multiplier);
+    });
+
     // Breath cues & haptics toggles
     $('#chk-breath-cues').addEventListener('change', (e) => {
       this.audio.setBreathCuesEnabled(e.target.checked);
@@ -338,11 +362,19 @@ class StillwaterApp {
   }
 
   syncBreathingUI(state) {
-    const { running, pattern, phase, progress, remainingPhase, orbScale, cyclesCompleted, remainingSession, totalElapsed } = state;
+    const { running, pattern, phase, progress, remainingPhase, orbScale, cyclesCompleted, remainingSession, totalElapsed, multiplier } = state;
 
     $('#breath-pattern-badge').textContent = `${pattern.name} · ${pattern.ratio}`;
     const timeLabel = remainingSession !== null ? formatClock(remainingSession) : formatClock(totalElapsed);
     $('#breath-session-meta').textContent = `${timeLabel} · ${cyclesCompleted} ${cyclesCompleted === 1 ? 'cycle' : 'cycles'}`;
+
+    // Sync pace multiplier readout, preset pills, and live scaled pattern card ratios
+    $('#breath-multiplier-readout').textContent = `${multiplier}×`;
+    $$('#breath-multiplier-controls [data-mult]').forEach((btn) => {
+      btn.classList.toggle('active', Math.abs(Number(btn.dataset.mult) - multiplier) < 0.001);
+    });
+    $('#btn-pace-down').disabled = multiplier <= 0.5;
+    $('#btn-pace-up').disabled = multiplier >= 2.5;
 
     // Update orb scaling & halo glow
     $('#breathing-orb').style.transform = `scale(${orbScale.toFixed(4)})`;
@@ -369,9 +401,14 @@ class StillwaterApp {
       $('#breath-toggle-label').textContent = running ? 'Pause' : 'Resume';
     }
 
-    // Highlight active pattern card
+    // Highlight active pattern card & show live multiplied ratio on every card
     $$('#pattern-grid [data-pattern]').forEach((card) => {
-      card.classList.toggle('active', card.dataset.pattern === pattern.id);
+      const id = card.dataset.pattern;
+      card.classList.toggle('active', id === pattern.id);
+      const ratioEl = card.querySelector('.card-ratio');
+      if (ratioEl) {
+        ratioEl.textContent = this.breathing.getScaledPattern(id).ratio;
+      }
     });
   }
 

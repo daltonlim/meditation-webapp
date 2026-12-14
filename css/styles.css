@@ -644,6 +644,60 @@ html, body {
   margin-bottom: 18px;
 }
 
+.pace-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--border);
+}
+
+.pace-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pace-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pace-value {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(94, 234, 212, 0.12);
+  border: 1px solid rgba(94, 234, 212, 0.28);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.pace-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.pace-step-btn {
+  min-width: 32px;
+  padding: 6px 9px;
+  font-size: 0.92rem;
+  line-height: 1;
+}
+
+.pace-step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .options-row {
   width: 100%;
   display: flex;
@@ -1630,6 +1684,7 @@ body.focus-mode .section-header,
 body.focus-mode .pattern-grid,
 body.focus-mode .custom-rhythm-card,
 body.focus-mode .journey-grid,
+body.focus-mode .pace-row,
 body.focus-mode .options-row {
   display: none !important;
 }

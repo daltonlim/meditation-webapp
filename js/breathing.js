@@ -78,6 +78,18 @@ export const BREATHING_PATTERNS = [
   }
 ];
 
+export function formatPhaseSeconds(sec) {
+  const rounded = Math.round(sec * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+export function formatPatternRatio(patternId, phases) {
+  if (patternId === 'sigh' && phases.length === 3) {
+    return `${formatPhaseSeconds(phases[0].duration)} + ${formatPhaseSeconds(phases[1].duration)} · ${formatPhaseSeconds(phases[2].duration)}`;
+  }
+  return phases.map((p) => formatPhaseSeconds(p.duration)).join(' · ');
+}
+
 export class BreathingController {
   constructor({ audio, visuals, onSessionComplete }) {
     this.audio = audio;
@@ -85,6 +97,7 @@ export class BreathingController {
     this.onSessionComplete = onSessionComplete;
 
     this.patternId = 'box';
+    this.multiplier = 1;
     this.customDurations = { inhale: 4, hold: 2, exhale: 6, holdEmpty: 2 };
     this.durationMinutes = 3; // 0 = endless
     this.hapticsEnabled = true;
@@ -105,20 +118,56 @@ export class BreathingController {
     return () => this.listeners.delete(fn);
   }
 
-  getActivePattern() {
-    const base = BREATHING_PATTERNS.find((p) => p.id === this.patternId) || BREATHING_PATTERNS[0];
-    if (base.id !== 'custom') return base;
-    const phases = [
-      { key: 'inhale', label: 'Inhale', hint: 'Breathe in gently', duration: this.customDurations.inhale },
-      { key: 'hold', label: 'Hold', hint: 'Pause softly', duration: this.customDurations.hold },
-      { key: 'exhale', label: 'Exhale', hint: 'Release completely', duration: this.customDurations.exhale },
-      { key: 'holdEmpty', label: 'Rest', hint: 'Quiet pause', duration: this.customDurations.holdEmpty }
-    ].filter((p) => p.duration > 0);
+  getScaledPattern(patternId = this.patternId) {
+    const base = BREATHING_PATTERNS.find((p) => p.id === patternId) || BREATHING_PATTERNS[0];
+    let rawPhases = base.phases;
+    if (base.id === 'custom') {
+      const customPhases = [
+        { key: 'inhale', label: 'Inhale', hint: 'Breathe in gently', duration: this.customDurations.inhale },
+        { key: 'hold', label: 'Hold', hint: 'Pause softly', duration: this.customDurations.hold },
+        { key: 'exhale', label: 'Exhale', hint: 'Release completely', duration: this.customDurations.exhale },
+        { key: 'holdEmpty', label: 'Rest', hint: 'Quiet pause', duration: this.customDurations.holdEmpty }
+      ].filter((p) => p.duration > 0);
+      rawPhases = customPhases.length ? customPhases : base.phases;
+    }
+
+    const scaledPhases = rawPhases.map((p) => ({
+      ...p,
+      duration: Math.max(0.5, Math.round(p.duration * this.multiplier * 100) / 100)
+    }));
+
     return {
       ...base,
-      ratio: phases.map((p) => p.duration).join(' · '),
-      phases: phases.length ? phases : base.phases
+      ratio: formatPatternRatio(base.id, scaledPhases),
+      phases: scaledPhases
     };
+  }
+
+  getActivePattern() {
+    return this.getScaledPattern(this.patternId);
+  }
+
+  setMultiplier(val) {
+    const next = Math.max(0.5, Math.min(2.5, Math.round(Number(val) * 100) / 100));
+    if (!Number.isFinite(next) || next === this.multiplier) return;
+
+    const prevPattern = this.getActivePattern();
+    const prevPhase = prevPattern.phases[this.phaseIndex];
+    const progress = prevPhase ? Math.min(1, this.phaseElapsed / Math.max(0.1, prevPhase.duration)) : 0;
+
+    this.multiplier = next;
+
+    const nextPattern = this.getActivePattern();
+    const nextPhase = nextPattern.phases[this.phaseIndex];
+    if (nextPhase && this.totalElapsed > 0) {
+      this.phaseElapsed = progress * nextPhase.duration;
+    }
+    this.emitState();
+  }
+
+  stepMultiplier(delta) {
+    const next = Math.round((this.multiplier + delta) * 4) / 4;
+    this.setMultiplier(next);
   }
 
   setPattern(id) {
@@ -287,6 +336,7 @@ export class BreathingController {
       totalElapsed: this.totalElapsed,
       remainingSession,
       durationMinutes: this.durationMinutes,
+      multiplier: this.multiplier,
       hapticsEnabled: this.hapticsEnabled,
       customDurations: { ...this.customDurations }
     };
