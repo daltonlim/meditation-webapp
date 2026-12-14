@@ -492,10 +492,21 @@ a {
 
 .stage-meta {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cycle-count {
+  min-height: 1.2em;
+  font-size: clamp(10px, calc(var(--u) * 0.85), 12px);
+  letter-spacing: 0.26em;
+  transition: opacity 0.45s ease;
+}
+
+.cycle-count:empty {
+  opacity: 0;
 }
 
 .zen-sanctuary {
