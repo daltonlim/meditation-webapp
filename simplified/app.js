@@ -232,13 +232,25 @@ class TopoBackdrop {
 
 /* ---------- Simplified App Controller ---------- */
 
-const SIMPLE_TRACKS = MUSIC_TRACKS.filter((t) => t.id !== 'silence');
+const SIMPLE_TRACKS = MUSIC_TRACKS.map((t) => ({
+  id: t.id,
+  name: t.id === 'silence' ? 'Nature Only' : t.name,
+  mood: t.id === 'silence' ? 'No music' : t.mood
+}));
+
+const AMBIENT_MODES = {
+  none:  { rain: 0,    ocean: 0,    forest: 0, hearth: 0, brown: 0 },
+  rain:  { rain: 0.35, ocean: 0,    forest: 0, hearth: 0, brown: 0 },
+  ocean: { rain: 0,    ocean: 0.45, forest: 0, hearth: 0, brown: 0 },
+  brown: { rain: 0,    ocean: 0,    forest: 0, hearth: 0, brown: 0.35 }
+};
 
 class SimplifiedStillwater {
   constructor() {
     this.topo = new TopoBackdrop($('#topo-canvas'));
     this.audio = new MeditationAudioEngine();
-    this.audio.layerLevels.rain = 0.22;
+    this.ambientMode = 'rain';
+    this.applyAmbientLevels('rain', false);
 
     this.breathing = new BreathingController({
       audio: this.audio,
@@ -253,7 +265,7 @@ class SimplifiedStillwater {
   }
 
   init() {
-    // Restore saved palette & pace multiplier
+    // Restore saved palette, pace multiplier, track, and ambient layer
     try {
       const savedPalette = Number(localStorage.getItem('stillwater_simple_palette'));
       if (Number.isInteger(savedPalette) && savedPalette >= 0) {
@@ -263,14 +275,59 @@ class SimplifiedStillwater {
       if (Number.isFinite(savedMult) && savedMult >= 0.5 && savedMult <= 2.5) {
         this.breathing.setMultiplier(savedMult);
       }
+      const savedTrack = localStorage.getItem('stillwater_simple_track');
+      if (savedTrack && SIMPLE_TRACKS.some((t) => t.id === savedTrack)) {
+        this.audio.setTrack(savedTrack, false);
+      }
+      const savedAmb = localStorage.getItem('stillwater_simple_ambient');
+      if (savedAmb && AMBIENT_MODES[savedAmb]) {
+        this.applyAmbientLevels(savedAmb, false);
+      }
     } catch (_) {}
 
+    this.renderSoundMenuList();
     this.bindUI();
     this.audio.onChange((st) => this.renderAudio(st));
     this.breathing.onUpdate((st) => this.renderBreathing(st));
 
     this.renderAudio(this.audio.getState());
     this.breathing.emitState();
+  }
+
+  applyAmbientLevels(mode, autoPlay = true) {
+    const levels = AMBIENT_MODES[mode] || AMBIENT_MODES.none;
+    this.ambientMode = mode;
+    Object.entries(levels).forEach(([k, v]) => {
+      this.audio.setLayerLevel(k, v, false);
+    });
+    if (autoPlay && !this.audio.isPlaying && mode !== 'none') {
+      this.audio.play();
+    }
+    try { localStorage.setItem('stillwater_simple_ambient', mode); } catch (_) {}
+    this.renderAmbientChips();
+  }
+
+  renderSoundMenuList() {
+    $('#sound-menu-list').innerHTML = SIMPLE_TRACKS.map((t) => `
+      <button class="sound-option" data-track="${t.id}" role="menuitem">
+        <span class="sound-option-text">
+          <strong>${t.name}</strong>
+          <small>${t.mood}</small>
+        </span>
+        <span class="sound-option-dot" aria-hidden="true"></span>
+      </button>
+    `).join('');
+  }
+
+  renderAmbientChips() {
+    $$('#ambient-chips [data-ambient]').forEach((btn) => {
+      btn.classList.toggle('on', btn.dataset.ambient === this.ambientMode);
+    });
+  }
+
+  setSoundMenuOpen(open) {
+    $('#sound-menu').classList.toggle('hidden', !open);
+    $('#btn-sound-menu').setAttribute('aria-expanded', String(open));
   }
 
   bindUI() {
@@ -299,12 +356,36 @@ class SimplifiedStillwater {
       persistMult();
     });
 
-    // Sound play/pause & cycle track
+    // Sound play/pause & quick music picker popover
     $('#btn-sound').addEventListener('click', () => this.audio.togglePlay());
-    $('#btn-next-sound').addEventListener('click', () => {
-      const idx = SIMPLE_TRACKS.findIndex((t) => t.id === this.audio.currentTrackId);
-      const next = SIMPLE_TRACKS[(idx + 1) % SIMPLE_TRACKS.length];
-      this.audio.setTrack(next.id, true);
+    $('#btn-sound-menu').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isClosed = $('#sound-menu').classList.contains('hidden');
+      this.setSoundMenuOpen(isClosed);
+    });
+
+    $('#sound-menu-list').addEventListener('click', (e) => {
+      const opt = e.target.closest('[data-track]');
+      if (!opt) return;
+      const trackId = opt.dataset.track;
+      if (trackId === 'silence' && this.ambientMode === 'none') {
+        this.applyAmbientLevels('rain', false);
+      }
+      this.audio.setTrack(trackId, true);
+      try { localStorage.setItem('stillwater_simple_track', trackId); } catch (_) {}
+      this.setSoundMenuOpen(false);
+    });
+
+    $('#ambient-chips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ambient]');
+      if (!btn) return;
+      this.applyAmbientLevels(btn.dataset.ambient, true);
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('#sound-picker-wrap')) {
+        this.setSoundMenuOpen(false);
+      }
     });
 
     // Palette switcher (lilac -> lime -> coral)
@@ -314,6 +395,10 @@ class SimplifiedStillwater {
 
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        this.setSoundMenuOpen(false);
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         toggle();
@@ -333,6 +418,10 @@ class SimplifiedStillwater {
     const track = SIMPLE_TRACKS.find((t) => t.id === state.currentTrackId) || SIMPLE_TRACKS[0];
     $('#sound-bars').classList.toggle('is-playing', state.isPlaying && !state.isMuted);
     $('#sound-label').textContent = state.isPlaying && !state.isMuted ? track.name : 'Sound Off';
+    $$('#sound-menu-list [data-track]').forEach((btn) => {
+      btn.classList.toggle('on', btn.dataset.track === state.currentTrackId);
+    });
+    this.renderAmbientChips();
   }
 
   renderBreathing(state) {

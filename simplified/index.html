@@ -36,16 +36,31 @@
         </a>
 
         <div class="top-right">
-          <button class="now-playing" id="btn-sound" title="Play or pause calming music">
-            <span class="bars" id="sound-bars" aria-hidden="true"><i></i><i></i><i></i></span>
-            <strong id="sound-label">Sound Off</strong>
-          </button>
-          <button class="icon-btn" id="btn-next-sound" title="Switch calming track" aria-label="Next sound">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="5 4 15 12 5 20 5 4" />
-              <line x1="19" y1="5" x2="19" y2="19" />
-            </svg>
-          </button>
+          <div class="sound-picker-wrap" id="sound-picker-wrap">
+            <div class="sound-split-pill">
+              <button class="now-playing" id="btn-sound" title="Play or pause calming music">
+                <span class="bars" id="sound-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+                <strong id="sound-label">Sound Off</strong>
+              </button>
+              <button class="sound-menu-trigger" id="btn-sound-menu" title="Choose background music" aria-label="Choose background music" aria-expanded="false" aria-controls="sound-menu">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="sound-menu hidden" id="sound-menu" role="menu" aria-label="Background music">
+              <div class="sound-menu-head">Background Music</div>
+              <div class="sound-menu-list" id="sound-menu-list"></div>
+              <div class="sound-menu-head ambient-head">Nature Layer</div>
+              <div class="ambient-chips" id="ambient-chips">
+                <button data-ambient="none">None</button>
+                <button data-ambient="rain" class="on">Rain</button>
+                <button data-ambient="ocean">Ocean</button>
+                <button data-ambient="brown">Brown</button>
+              </div>
+            </div>
+          </div>
           <button class="icon-btn palette-btn" id="btn-palette" title="Switch color palette" aria-label="Switch color palette">
             <span class="palette-dot"></span>
           </button>
