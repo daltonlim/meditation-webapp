@@ -93,43 +93,44 @@ function hexToRgb(hex) {
 
 const VERT = `
 attribute vec2 aPos;
+uniform float uAsp;
 varying vec2 vUv;
+varying vec2 vP;
 void main() {
   vUv = aPos * 0.5 + 0.5;
+  vP = vec2((vUv.x - 0.5) * uAsp, vUv.y - 0.5);
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
 const FRAG = `
 precision mediump float;
 varying vec2 vUv;
-uniform vec2 uRes;
-uniform float uTime;
-uniform float uLevel;
-uniform float uBass;
+varying vec2 vP;
+uniform sampler2D uNoise;
+uniform float uT;
+uniform float uBreath;
 uniform float uDensity;
-uniform float uFlow;
+uniform vec2 uRc;
+uniform vec2 uRs;
 uniform vec3 uBg;
 uniform vec3 uA;
 uniform vec3 uB;
 uniform vec3 uC;
 uniform vec3 uD;
-uniform vec4 uW;
+uniform vec3 uW;
 uniform float uCenter;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+// 2-octave 2D noise via hardware GL_LINEAR texture lookups (replaces 48 sin() ALU calls)
+vec2 fbm2v(vec2 p) {
+  vec2 v = texture2D(uNoise, p).rg * 0.68;
+  v += texture2D(uNoise, p * 2.03 + vec2(0.37, 0.71)).rg * 0.32;
+  return v;
 }
-float fbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.5;
-  mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-  for (int i = 0; i < 3; i++) { v += a * noise(p); p = m * p; a *= 0.45; }
-  return v / 0.84;
+
+float fbm2(vec2 p) {
+  float v = texture2D(uNoise, p).b * 0.68;
+  v += texture2D(uNoise, p * 2.03 + vec2(0.19, 0.53)).b * 0.32;
+  return v;
 }
 
 vec3 ramp(float t) {
@@ -144,44 +145,46 @@ vec3 ramp(float t) {
 }
 
 void main() {
-  vec2 uv = vUv;
-  float asp = uRes.x / max(uRes.y, 1.0);
-  vec2 p = uv - 0.5;
-  p.x *= asp;
-  float t = uTime * uFlow;
+  float t = uT;
+  vec2 p = vP;
 
-  vec2 q = vec2(fbm(p * 1.25 + vec2(0.0, t * 0.07)), fbm(p * 1.25 + vec2(5.2, -t * 0.06)));
-  vec2 w = p + (q - 0.5) * (0.42 + uLevel * 0.36);
-  float n = fbm(w * 1.45 + t * 0.035);
+  // Scale into 64x64 tileable noise texture space (~1.25 texels per unit)
+  vec2 q = fbm2v(p * 0.022 + vec2(t * 0.0012, -t * 0.001));
+  vec2 w = p + (q - 0.5) * (0.42 + uBreath * 0.24);
+  float n = fbm2(w * 0.026 + vec2(t * 0.0007, t * 0.0005));
 
-  float hE = smoothstep(0.26, 0.72, abs(w.y) + (n - 0.5) * 0.3) * 1.05 + (n - 0.5) * 0.12;
+  float h = uCenter * (1.0 - length(w) * 2.1 + (n - 0.5) * 0.25);
 
-  vec2 rc = asp > 1.0 ? vec2(asp * 0.5 + 0.12, 0.0) : vec2(0.0, 0.66);
-  vec2 rs = asp > 1.0 ? vec2(1.15, 0.8) : vec2(0.9, 1.15);
-  float d1 = length((w - rc) * rs);
-  float d2 = length((w + rc) * rs);
-  float hR = max(1.0 - d1 * 1.3, 1.0 - d2 * 1.3) + (n - 0.5) * 0.14 - uBass * 0.05;
+  if (uW.x > 0.01) {
+    float hE = smoothstep(0.26, 0.72, abs(w.y) + (n - 0.5) * 0.3) * 1.05 + (n - 0.5) * 0.12;
+    h += uW.x * hE;
+  }
 
-  vec2 c = vec2(0.2, 0.42);
-  vec2 dv = w - c;
-  float r = length(dv);
-  float ang = atan(dv.y, dv.x) + r * 3.2 - t * 0.12;
-  vec2 sw = c + r * vec2(cos(ang), sin(ang));
-  float mask = smoothstep(0.12, 0.6, length(w * vec2(0.5, 1.0)));
-  float hS = (fbm(sw * 1.35 + 3.0) * 1.25 - 0.1 + abs(w.y) * 0.3) * mask;
+  if (uW.y > 0.01) {
+    float d1 = length((w - uRc) * uRs);
+    float d2 = length((w + uRc) * uRs);
+    float hR = max(1.0 - d1 * 1.3, 1.0 - d2 * 1.3) + (n - 0.5) * 0.14 - uBreath * 0.025;
+    h += uW.y * hR;
+  }
 
-  float hF = (n * 1.35 - 0.1) * (0.15 + 0.85 * mask);
-  float hC = 1.0 - length(w) * 2.1 + (n - 0.5) * 0.25;
+  if (uW.z > 0.01) {
+    vec2 c = vec2(0.2, 0.42);
+    vec2 dv = w - c;
+    float r = length(dv);
+    float ang = atan(dv.y, dv.x) + r * 3.2 - t * 0.12;
+    vec2 sw = c + r * vec2(cos(ang), sin(ang));
+    float mask = smoothstep(0.12, 0.6, length(w * vec2(0.5, 1.0)));
+    float hS = (fbm2(sw * 0.024 + vec2(0.41, 0.17)) * 1.25 - 0.1 + abs(w.y) * 0.3) * mask;
+    h += uW.z * hS;
+  }
 
-  float h = dot(uW, vec4(hE, hR, hS, hF)) + uCenter * hC;
-  h += (uLevel * 0.22 + uBass * 0.12) * smoothstep(0.0, 0.3, h);
+  h += uBreath * 0.20 * smoothstep(0.0, 0.3, h);
 
-  float k = h * uDensity - t * 0.07;
-  float band = fract(k);
+  float band = fract(h * uDensity - t * 0.07);
   float amp = smoothstep(0.06, 0.42, h);
   vec3 col = mix(uBg, ramp(band), amp);
 
-  col *= 1.0 - 0.34 * length((uv - 0.5) * vec2(0.8, 1.0));
+  col *= 1.0 - 0.34 * length((vUv - 0.5) * vec2(0.8, 1.0));
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -274,12 +277,13 @@ class TopoBackdrop {
 
     const u = (name) => gl.getUniformLocation(prog, name);
     const uni = {
-      res: u('uRes'),
-      time: u('uTime'),
-      level: u('uLevel'),
-      bass: u('uBass'),
+      asp: u('uAsp'),
+      noise: u('uNoise'),
+      t: u('uT'),
+      breath: u('uBreath'),
       density: u('uDensity'),
-      flow: u('uFlow'),
+      rc: u('uRc'),
+      rs: u('uRs'),
       bg: u('uBg'),
       a: u('uA'),
       b: u('uB'),
@@ -289,27 +293,60 @@ class TopoBackdrop {
       center: u('uCenter')
     };
 
-    // Low-res ambient buffer (~160px max) upscaled cleanly by GPU bilinear filtering:
-    // gives the same soft mist without expensive fullscreen CSS blur or high-res shading.
-    let bufW = 160;
-    let bufH = 90;
+    // Upload a tiny 64x64 tileable RGBA noise texture so GPU hardware GL_LINEAR
+    // interpolation replaces 48 sin() calls per pixel.
+    const texSize = 64;
+    const pixels = new Uint8Array(texSize * texSize * 4);
+    let seed = 1337;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return ((seed - 1) / 2147483646) * 255;
+    };
+    for (let i = 0; i < pixels.length; i += 4) {
+      pixels[i] = rand() | 0;
+      pixels[i + 1] = rand() | 0;
+      pixels[i + 2] = rand() | 0;
+      pixels[i + 3] = 255;
+    }
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, texSize, texSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    gl.uniform1i(uni.noise, 0);
+
+    // Ultra-lightweight 96px ambient buffer (~5,000 pixels total), smoothly upscaled by GPU hardware
+    let bufW = 96;
+    let bufH = 54;
     const syncSize = () => {
       const cw = Math.max(1, window.innerWidth || this.canvas.clientWidth || 360);
       const ch = Math.max(1, window.innerHeight || this.canvas.clientHeight || 640);
-      const maxDim = 160;
+      const maxDim = 96;
       const scale = Math.min(1, maxDim / Math.max(cw, ch));
-      bufW = Math.max(32, Math.round(cw * scale));
-      bufH = Math.max(32, Math.round(ch * scale));
+      bufW = Math.max(24, Math.round(cw * scale));
+      bufH = Math.max(24, Math.round(ch * scale));
       if (this.canvas.width !== bufW || this.canvas.height !== bufH) {
         this.canvas.width = bufW;
         this.canvas.height = bufH;
         gl.viewport(0, 0, bufW, bufH);
       }
+      const asp = bufW / Math.max(bufH, 1);
+      gl.uniform1f(uni.asp, asp);
+      if (asp > 1.0) {
+        gl.uniform2f(uni.rc, asp * 0.5 + 0.12, 0.0);
+        gl.uniform2f(uni.rs, 1.15, 0.8);
+      } else {
+        gl.uniform2f(uni.rc, 0.0, 0.66);
+        gl.uniform2f(uni.rs, 0.9, 1.15);
+      }
     };
     syncSize();
     window.addEventListener('resize', syncSize, { passive: true });
 
-    const FRAME_INTERVAL_MS = 1000 / 24; // Smooth 24fps cap for ultra-slow Zen drift
+    const FRAME_INTERVAL_MS = 1000 / 20; // Calm 20fps cadence for ultra-slow Zen drift
     const start = performance.now();
     let lastDraw = 0;
 
@@ -323,23 +360,20 @@ class TopoBackdrop {
       lastDraw = now;
 
       for (let i = 0; i < this.cur.length; i++) {
-        this.cur[i] += (this.target[i] - this.cur[i]) * 0.08;
+        this.cur[i] += (this.target[i] - this.cur[i]) * 0.09;
       }
-      this.breathEnergy += (this.targetBreathEnergy - this.breathEnergy) * 0.14;
+      this.breathEnergy += (this.targetBreathEnergy - this.breathEnergy) * 0.15;
 
-      gl.uniform2f(uni.res, bufW, bufH);
-      gl.uniform1f(uni.time, (now - start) / 1000);
-      gl.uniform1f(uni.level, this.breathEnergy * 0.65);
-      gl.uniform1f(uni.bass, this.breathEnergy * 0.5);
+      gl.uniform1f(uni.t, ((now - start) / 1000) * this.cur[21]);
+      gl.uniform1f(uni.breath, this.breathEnergy);
       gl.uniform3f(uni.bg, this.cur[0], this.cur[1], this.cur[2]);
       gl.uniform3f(uni.a, this.cur[3], this.cur[4], this.cur[5]);
       gl.uniform3f(uni.b, this.cur[6], this.cur[7], this.cur[8]);
       gl.uniform3f(uni.c, this.cur[9], this.cur[10], this.cur[11]);
       gl.uniform3f(uni.d, this.cur[12], this.cur[13], this.cur[14]);
-      gl.uniform4f(uni.w, this.cur[15], this.cur[16], this.cur[17], this.cur[18]);
+      gl.uniform3f(uni.w, this.cur[15], this.cur[16], this.cur[17]);
       gl.uniform1f(uni.center, this.cur[19]);
       gl.uniform1f(uni.density, this.cur[20]);
-      gl.uniform1f(uni.flow, this.cur[21]);
 
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
