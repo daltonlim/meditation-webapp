@@ -110,10 +110,13 @@
             <!-- Dynamic proportional phase arcs rendered by JS -->
             <g class="halo-tracks" id="halo-tracks"></g>
 
-            <!-- Dissolving echo layer so completed cycles fade away gently instead of clearing abruptly -->
+            <!-- Continuous fading afterglow trail (persists smoothly across cycles) -->
+            <g class="halo-trails" id="halo-trails" filter="url(#halo-glow)"></g>
+
+            <!-- Dissolving echo layer used on Reset -->
             <g class="halo-echo" id="halo-echo" filter="url(#halo-glow)"></g>
 
-            <!-- Active cycle glowing phase fills -->
+            <!-- Active sweeping phase arc -->
             <g class="halo-fills" id="halo-fills" filter="url(#halo-glow)"></g>
 
             <!-- Orbiting luminous pearl tracking exact breath progress -->

@@ -593,9 +593,11 @@ class ZenStillwater {
     this.haloGeomKey = key;
 
     const tracksGroup = $('#halo-tracks');
+    const trailsGroup = $('#halo-trails');
     const fillsGroup = $('#halo-fills');
     const echoGroup = $('#halo-echo');
     tracksGroup.innerHTML = '';
+    trailsGroup.innerHTML = '';
     fillsGroup.innerHTML = '';
     if (echoGroup) {
       echoGroup.innerHTML = '';
@@ -607,9 +609,17 @@ class ZenStillwater {
     const totalDur = phases.reduce((sum, p) => sum + Math.max(0.1, p.duration), 0);
     const availDeg = 360 - count * gapDeg;
     let cursor = -90 + gapDeg / 2;
+    let elapsedFrac = 0;
 
+    this.haloTotalDur = totalDur;
     this.haloSegments = phases.map((p) => {
-      const span = availDeg * (Math.max(0.1, p.duration) / totalDur);
+      const dur = Math.max(0.1, p.duration);
+      const frac = dur / totalDur;
+      const startFrac = elapsedFrac;
+      const endFrac = startFrac + frac;
+      elapsedFrac = endFrac;
+
+      const span = availDeg * frac;
       const startDeg = cursor;
       const endDeg = cursor + span;
       cursor = endDeg + gapDeg;
@@ -621,6 +631,12 @@ class ZenStillwater {
       track.setAttribute('d', d);
       tracksGroup.appendChild(track);
 
+      const trail = document.createElementNS(SVG_NS, 'path');
+      trail.setAttribute('class', 'halo-trail');
+      trail.setAttribute('d', d);
+      trail.style.opacity = '0';
+      trailsGroup.appendChild(trail);
+
       const fill = document.createElementNS(SVG_NS, 'path');
       fill.setAttribute('class', 'halo-fill');
       fill.setAttribute('d', d);
@@ -630,11 +646,11 @@ class ZenStillwater {
       fill.style.opacity = '0';
       fillsGroup.appendChild(fill);
 
-      return { d, startDeg, endDeg, span, fill };
+      return { d, dur, startFrac, endFrac, startDeg, endDeg, span, trail, fill };
     });
   }
 
-  triggerHaloEcho(completedFullCycle = false) {
+  triggerHaloResetFade() {
     const echoGroup = $('#halo-echo');
     if (!echoGroup || !this.haloSegments.length) return;
 
@@ -642,26 +658,30 @@ class ZenStillwater {
     echoGroup.innerHTML = '';
 
     let added = 0;
-    this.haloSegments.forEach((seg, i) => {
-      const currentOpacity = parseFloat(seg.fill.style.opacity || '0');
-      const dashOffset = completedFullCycle
-        ? 0
-        : parseFloat(seg.fill.getAttribute('stroke-dashoffset') || '100');
-      const echoOpacity = completedFullCycle
-        ? (i === this.haloSegments.length - 1 ? 0.92 : Math.max(0.24, currentOpacity))
-        : currentOpacity;
+    this.haloSegments.forEach((seg) => {
+      const trailOp = parseFloat(seg.trail.style.opacity || '0');
+      if (trailOp > 0.02) {
+        const arc = document.createElementNS(SVG_NS, 'path');
+        arc.setAttribute('class', 'halo-echo-arc');
+        arc.setAttribute('d', seg.d);
+        arc.style.opacity = trailOp.toFixed(3);
+        echoGroup.appendChild(arc);
+        added++;
+      }
 
-      if (echoOpacity <= 0.02 || dashOffset >= 99.5) return;
-
-      const arc = document.createElementNS(SVG_NS, 'path');
-      arc.setAttribute('class', 'halo-echo-arc');
-      arc.setAttribute('d', seg.d);
-      arc.setAttribute('pathLength', '100');
-      arc.setAttribute('stroke-dasharray', '100');
-      arc.setAttribute('stroke-dashoffset', dashOffset.toFixed(2));
-      arc.style.opacity = echoOpacity.toFixed(2);
-      echoGroup.appendChild(arc);
-      added++;
+      const fillOp = parseFloat(seg.fill.style.opacity || '0');
+      const dashOffset = parseFloat(seg.fill.getAttribute('stroke-dashoffset') || '100');
+      if (fillOp > 0.02 && dashOffset < 99.5) {
+        const arc = document.createElementNS(SVG_NS, 'path');
+        arc.setAttribute('class', 'halo-echo-arc');
+        arc.setAttribute('d', seg.d);
+        arc.setAttribute('pathLength', '100');
+        arc.setAttribute('stroke-dasharray', '100');
+        arc.setAttribute('stroke-dashoffset', dashOffset.toFixed(2));
+        arc.style.opacity = fillOp.toFixed(3);
+        echoGroup.appendChild(arc);
+        added++;
+      }
     });
 
     if (added > 0) {
@@ -676,13 +696,10 @@ class ZenStillwater {
     this.ensureHaloGeometry(pattern.phases);
 
     const isIdle = !running && totalElapsed === 0;
-    const wrappedCycle = !isIdle && cyclesCompleted > this.lastCyclesCompleted;
     const resetFromActive = this.wasActive && isIdle;
 
-    if (wrappedCycle) {
-      this.triggerHaloEcho(true);
-    } else if (resetFromActive) {
-      this.triggerHaloEcho(false);
+    if (resetFromActive) {
+      this.triggerHaloResetFade();
     }
 
     this.lastCyclesCompleted = isIdle ? 0 : cyclesCompleted;
@@ -690,34 +707,48 @@ class ZenStillwater {
 
     $('#breath-hero').classList.toggle('is-idle', isIdle);
 
-    // Update radial Zen halo phase arcs with gradual fading trail
+    // Continuous normalized position within the current breath cycle [0..1)
+    const activeSeg = this.haloSegments[isIdle ? 0 : Math.min(phaseIndex, this.haloSegments.length - 1)];
+    const cycleU = (!isIdle && activeSeg)
+      ? activeSeg.startFrac + (activeSeg.endFrac - activeSeg.startFrac) * Math.max(0, Math.min(1, progress))
+      : 0;
+
+    // Update continuous fading afterglow trails + active sweeping phase arc
     this.haloSegments.forEach((seg, i) => {
-      const isDone = !isIdle && i < phaseIndex;
-      seg.fill.classList.toggle('done', isDone);
       if (isIdle) {
-        seg.fill.style.transition = 'none';
+        seg.trail.style.opacity = '0';
         seg.fill.setAttribute('stroke-dashoffset', '100');
         seg.fill.style.opacity = '0';
-      } else if (i < phaseIndex) {
-        const age = phaseIndex - i;
-        const fadedOpacity = Math.max(0.16, 0.54 - (age - 1) * 0.16);
-        seg.fill.style.transition = '';
-        seg.fill.setAttribute('stroke-dashoffset', '0');
-        seg.fill.style.opacity = fadedOpacity.toFixed(2);
-      } else if (i === phaseIndex) {
+        return;
+      }
+
+      // 1) Continuous fading afterglow for every segment that has completed at least once
+      const hasCompletedOnce = cyclesCompleted > 0 || i < phaseIndex;
+      if (hasCompletedOnce) {
+        let delta = cycleU - seg.endFrac;
+        if (delta < 0) delta += 1;
+        // Clamp tiny floating-point wrap at 1.0
+        const t = Math.max(0, Math.min(1, delta));
+        const trailOpacity = Math.pow(1 - t, 1.85);
+        const trailWidth = 1.5 + 1.1 * Math.pow(1 - t, 1.2);
+        seg.trail.style.opacity = trailOpacity.toFixed(3);
+        seg.trail.style.strokeWidth = trailWidth.toFixed(2);
+      } else {
+        seg.trail.style.opacity = '0';
+      }
+
+      // 2) Active sweeping arc paints fresh full-brightness light behind the pearl
+      if (i === phaseIndex) {
         const pct = Math.max(0, Math.min(100, progress * 100));
-        seg.fill.style.transition = wrappedCycle && pct < 5 ? 'none' : '';
         seg.fill.setAttribute('stroke-dashoffset', (100 - pct).toFixed(2));
         seg.fill.style.opacity = pct > 0.35 ? '1' : '0';
       } else {
-        seg.fill.style.transition = wrappedCycle ? 'none' : '';
         seg.fill.setAttribute('stroke-dashoffset', '100');
         seg.fill.style.opacity = '0';
       }
     });
 
     // Position the luminous orbiting pearl along the active phase arc
-    const activeSeg = this.haloSegments[isIdle ? 0 : Math.min(phaseIndex, this.haloSegments.length - 1)];
     if (activeSeg) {
       const angle = isIdle ? activeSeg.startDeg : activeSeg.startDeg + activeSeg.span * progress;
       const pt = polarToCartesian(HALO_CX, HALO_CY, HALO_R, angle);

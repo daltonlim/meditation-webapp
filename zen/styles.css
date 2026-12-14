@@ -555,16 +555,20 @@ a {
   stroke-linecap: round;
 }
 
+.halo-trail {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  transition: stroke 0.8s ease;
+}
+
 .halo-fill {
   fill: none;
   stroke: var(--ink);
   stroke-width: 2.6;
   stroke-linecap: round;
-  transition: stroke 0.8s ease, opacity 1.15s ease, stroke-width 1.15s ease;
-}
-
-.halo-fill.done {
-  stroke-width: 2;
+  transition: stroke 0.8s ease;
 }
 
 /* Smooth dissolving echo of the previous breath cycle */
