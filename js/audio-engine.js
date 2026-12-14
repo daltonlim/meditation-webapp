@@ -145,6 +145,161 @@ export class MeditationAudioEngine {
     this.breathCuesEnabled = true;
     this.chimeMode = 'phase'; // 'phase' | 'cycle' | 'off'
     this.chimeStyle = 'soft'; // 'soft' | 'bowl' | 'wood' | 'drop' | 'breath'
+
+    // iOS / iPhone screen-off background playback state
+    this.bgOwners = new Set();
+    this.keepaliveAudio = null;
+    this.keepaliveUrl = null;
+    this.mediaSessionBound = false;
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (this.bgOwners.size > 0) {
+          this.recoverBackgroundAudio();
+        }
+      });
+    }
+  }
+
+  /**
+   * Tell iOS Safari 17+ to use AVAudioSessionCategoryPlayback so audio
+   * continues with the screen locked and past the hardware mute switch.
+   */
+  setPlaybackAudioSession() {
+    try {
+      if (typeof navigator !== 'undefined' && 'audioSession' in navigator && navigator.audioSession) {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch (_) {}
+  }
+
+  /**
+   * Build a tiny in-memory 2-second 8 kHz 16-bit mono WAV containing -90 dBFS
+   * near-silent PCM so iOS Safari maintains a real media playback session
+   * when the screen locks (pure AudioContext alone is suspended by iOS).
+   */
+  createSilentWavUrl() {
+    if (this.keepaliveUrl) return this.keepaliveUrl;
+    const sampleRate = 8000;
+    const seconds = 2;
+    const numSamples = sampleRate * seconds;
+    const dataSize = numSamples * 2;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+
+    const writeStr = (offset, str) => {
+      for (let i = 0; i < str.length; i++) {
+        view.setUint8(offset + i, str.charCodeAt(i));
+      }
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 1, true); // Mono
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, dataSize, true);
+
+    // Alternating +/-1 LSB (-90 dBFS): completely inaudible, non-zero so iOS keeps session active
+    for (let i = 0; i < numSamples; i++) {
+      view.setInt16(44 + i * 2, (i & 1) ? 1 : -1, true);
+    }
+
+    const blob = new Blob([buffer], { type: 'audio/wav' });
+    this.keepaliveUrl = URL.createObjectURL(blob);
+    return this.keepaliveUrl;
+  }
+
+  ensureKeepaliveAudio() {
+    if (typeof document === 'undefined') return null;
+    if (!this.keepaliveAudio) {
+      const audio = document.createElement('audio');
+      audio.src = this.createSilentWavUrl();
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.playsInline = true;
+      audio.setAttribute('playsinline', '');
+      audio.setAttribute('webkit-playsinline', '');
+      audio.volume = 0.01;
+      audio.addEventListener('pause', () => {
+        // If user tapped Pause on the iOS Lock Screen while music was playing, sync state cleanly
+        if (this.isPlaying && this.bgOwners.has('music') && !audio._intentionalPause) {
+          this.pause();
+        }
+      });
+      this.keepaliveAudio = audio;
+    }
+    return this.keepaliveAudio;
+  }
+
+  acquireBackgroundAudio(owner) {
+    this.bgOwners.add(owner);
+    this.setPlaybackAudioSession();
+    const audio = this.ensureKeepaliveAudio();
+    if (audio && audio.paused) {
+      audio._intentionalPause = false;
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+    this.bindMediaSession();
+    this.updateMediaSession();
+  }
+
+  releaseBackgroundAudio(owner) {
+    this.bgOwners.delete(owner);
+    if (this.bgOwners.size === 0 && this.keepaliveAudio && !this.keepaliveAudio.paused) {
+      this.keepaliveAudio._intentionalPause = true;
+      try { this.keepaliveAudio.pause(); } catch (_) {}
+    }
+    this.updateMediaSession();
+  }
+
+  recoverBackgroundAudio() {
+    this.setPlaybackAudioSession();
+    if (this.ctx && this.ctx.state !== 'running') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this.keepaliveAudio && this.keepaliveAudio.paused && this.bgOwners.size > 0) {
+      this.keepaliveAudio._intentionalPause = false;
+      const p = this.keepaliveAudio.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  }
+
+  bindMediaSession() {
+    if (this.mediaSessionBound || typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    this.mediaSessionBound = true;
+    try {
+      navigator.mediaSession.setActionHandler('play', () => this.play());
+      navigator.mediaSession.setActionHandler('pause', () => this.pause());
+      navigator.mediaSession.setActionHandler('stop', () => this.pause());
+    } catch (_) {}
+  }
+
+  updateMediaSession() {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      const active = this.bgOwners.size > 0;
+      navigator.mediaSession.playbackState = active ? 'playing' : 'paused';
+      if (active && typeof MediaMetadata !== 'undefined') {
+        const track = MUSIC_TRACKS.find((t) => t.id === this.currentTrackId);
+        const title = this.isPlaying && track && track.id !== 'silence'
+          ? track.name
+          : 'Zen Breathing';
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title,
+          artist: 'Zen',
+          album: 'Breathing Sanctuary'
+        });
+      }
+    } catch (_) {}
   }
 
   onChange(fn) {
@@ -177,9 +332,15 @@ export class MeditationAudioEngine {
   }
 
   ensureContext() {
+    this.setPlaybackAudioSession();
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioCtx();
+      this.ctx.addEventListener('statechange', () => {
+        if (this.bgOwners.size > 0 && this.ctx && this.ctx.state !== 'running') {
+          this.ctx.resume().catch(() => {});
+        }
+      });
 
       this.compressor = this.ctx.createDynamicsCompressor();
       this.compressor.threshold.value = -14;
@@ -229,7 +390,7 @@ export class MeditationAudioEngine {
       this.generateNoiseBuffers();
     }
 
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state !== 'running') {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
@@ -303,10 +464,12 @@ export class MeditationAudioEngine {
 
   async play() {
     this.ensureContext();
+    this.acquireBackgroundAudio('music');
     if (this.isPlaying) return;
     this.isPlaying = true;
     this.startTrack(this.currentTrackId);
     this.syncAllLayers();
+    this.updateMediaSession();
     this.emit();
   }
 
@@ -315,6 +478,7 @@ export class MeditationAudioEngine {
     this.isPlaying = false;
     this.stopCurrentTrack();
     this.stopAllLayers();
+    this.releaseBackgroundAudio('music');
     this.emit();
   }
 
@@ -337,6 +501,7 @@ export class MeditationAudioEngine {
     if (this.isPlaying && changed) {
       this.stopCurrentTrack();
       this.startTrack(trackId);
+      this.updateMediaSession();
     }
     this.emit();
   }

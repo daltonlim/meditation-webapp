@@ -104,6 +104,7 @@ export class BreathingController {
 
     this.running = false;
     this.rafId = null;
+    this.bgTimerId = null;
     this.lastFrameTs = 0;
 
     this.phaseIndex = 0;
@@ -111,6 +112,24 @@ export class BreathingController {
     this.totalElapsed = 0;
     this.cyclesCompleted = 0;
     this.listeners = new Set();
+
+    if (this.audio && typeof this.audio.onChange === 'function') {
+      this.audio.onChange((st) => {
+        if (!this.running) return;
+        if (st.chimeMode !== 'off') {
+          this.audio.acquireBackgroundAudio('breathing');
+        } else {
+          this.audio.releaseBackgroundAudio('breathing');
+        }
+      });
+    }
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!this.running) return;
+        this.syncTimersForVisibility();
+      });
+    }
   }
 
   onUpdate(fn) {
@@ -201,10 +220,13 @@ export class BreathingController {
     this.running = true;
     this.lastFrameTs = performance.now();
     this.audio.ensureContext();
+    if (this.audio.chimeMode !== 'off' && typeof this.audio.acquireBackgroundAudio === 'function') {
+      this.audio.acquireBackgroundAudio('breathing');
+    }
     const pattern = this.getActivePattern();
     const phase = pattern.phases[this.phaseIndex] || pattern.phases[0];
     this.triggerPhaseFeedback(phase);
-    this.loop();
+    this.syncTimersForVisibility();
     this.emitState();
   }
 
@@ -215,7 +237,14 @@ export class BreathingController {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (this.bgTimerId) {
+      clearInterval(this.bgTimerId);
+      this.bgTimerId = null;
+    }
     this.audio.stopBreathCue();
+    if (typeof this.audio.releaseBackgroundAudio === 'function') {
+      this.audio.releaseBackgroundAudio('breathing');
+    }
     this.visuals.setBreathEnergy(0.25);
     this.emitState();
   }
@@ -248,48 +277,82 @@ export class BreathingController {
     }
   }
 
+  syncTimersForVisibility() {
+    const isHidden = typeof document !== 'undefined' && document.hidden;
+    if (isHidden) {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      if (!this.bgTimerId) {
+        this.bgTimerId = setInterval(() => this.advance(performance.now(), true), 250);
+      }
+    } else {
+      if (this.bgTimerId) {
+        clearInterval(this.bgTimerId);
+        this.bgTimerId = null;
+      }
+      this.advance(performance.now(), false);
+      if (this.running && !this.rafId) {
+        this.loop();
+      }
+    }
+  }
+
+  advance(now, isBackground = false) {
+    if (!this.running) return;
+    const rawDt = Math.max(0, (now - this.lastFrameTs) / 1000);
+    const dt = isBackground ? Math.min(2.0, rawDt) : Math.min(0.1, rawDt);
+    this.lastFrameTs = now;
+
+    const pattern = this.getActivePattern();
+    const phases = pattern.phases;
+
+    this.phaseElapsed += dt;
+    this.totalElapsed += dt;
+
+    while (this.phaseElapsed >= phases[this.phaseIndex].duration) {
+      this.phaseElapsed -= phases[this.phaseIndex].duration;
+      this.phaseIndex = (this.phaseIndex + 1) % phases.length;
+      const completedCycle = this.phaseIndex === 0;
+      if (completedCycle) {
+        this.cyclesCompleted += 1;
+      }
+      this.triggerPhaseFeedback(phases[this.phaseIndex], completedCycle);
+    }
+
+    // Check timed session completion
+    if (this.durationMinutes > 0 && this.totalElapsed >= this.durationMinutes * 60) {
+      const finishedMinutes = this.durationMinutes;
+      this.pause();
+      this.audio.playBell('complete');
+      if (this.onSessionComplete) {
+        this.onSessionComplete({
+          type: 'breathing',
+          patternName: pattern.name,
+          minutes: finishedMinutes,
+          cycles: this.cyclesCompleted
+        });
+      }
+      this.reset(true);
+      return;
+    }
+
+    if (!isBackground) {
+      this.emitState();
+    }
+  }
+
   loop() {
     const step = (now) => {
-      if (!this.running) return;
-      const dt = Math.min(0.1, (now - this.lastFrameTs) / 1000);
-      this.lastFrameTs = now;
-
-      const pattern = this.getActivePattern();
-      const phases = pattern.phases;
-      const current = phases[this.phaseIndex];
-
-      this.phaseElapsed += dt;
-      this.totalElapsed += dt;
-
-      if (this.phaseElapsed >= current.duration) {
-        this.phaseElapsed -= current.duration;
-        this.phaseIndex = (this.phaseIndex + 1) % phases.length;
-        const completedCycle = this.phaseIndex === 0;
-        if (completedCycle) {
-          this.cyclesCompleted += 1;
-        }
-        this.triggerPhaseFeedback(phases[this.phaseIndex], completedCycle);
-      }
-
-      // Check timed session completion
-      if (this.durationMinutes > 0 && this.totalElapsed >= this.durationMinutes * 60) {
-        const finishedMinutes = this.durationMinutes;
-        this.pause();
-        this.audio.playBell('complete');
-        if (this.onSessionComplete) {
-          this.onSessionComplete({
-            type: 'breathing',
-            patternName: pattern.name,
-            minutes: finishedMinutes,
-            cycles: this.cyclesCompleted
-          });
-        }
-        this.reset(true);
+      if (!this.running || (typeof document !== 'undefined' && document.hidden)) {
+        this.rafId = null;
         return;
       }
-
-      this.emitState();
-      this.rafId = requestAnimationFrame(step);
+      this.advance(now, false);
+      if (this.running) {
+        this.rafId = requestAnimationFrame(step);
+      }
     };
     this.rafId = requestAnimationFrame(step);
   }

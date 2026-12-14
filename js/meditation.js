@@ -130,6 +130,9 @@ export class MeditationController {
   start() {
     if (this.running) return;
     this.audio.ensureContext();
+    if (typeof this.audio.acquireBackgroundAudio === 'function') {
+      this.audio.acquireBackgroundAudio('meditation');
+    }
     const isFresh = this.elapsed === 0;
     this.running = true;
     this.lastTick = performance.now();
@@ -151,6 +154,9 @@ export class MeditationController {
     clearInterval(this.timerId);
     this.timerId = null;
     this.audio.stopSpeech();
+    if (typeof this.audio.releaseBackgroundAudio === 'function') {
+      this.audio.releaseBackgroundAudio('meditation');
+    }
     this.emit();
   }
 
