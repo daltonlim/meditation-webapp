@@ -28,21 +28,37 @@
 body[data-palette="jade"] {
   --bg: #0a1514;
   --ink: #9ee6d4;
+  --css-backdrop:
+    radial-gradient(ellipse 85% 65% at 15% 18%, rgba(47, 110, 98, 0.42), transparent 65%),
+    radial-gradient(ellipse 80% 70% at 88% 82%, rgba(95, 160, 144, 0.28), transparent 65%),
+    radial-gradient(ellipse 65% 55% at 50% 50%, rgba(23, 69, 66, 0.35), #0a1514 78%);
 }
 
 body[data-palette="lotus"] {
   --bg: #0c1020;
   --ink: #b8c1ff;
+  --css-backdrop:
+    radial-gradient(ellipse 85% 65% at 18% 20%, rgba(71, 79, 133, 0.45), transparent 65%),
+    radial-gradient(ellipse 80% 70% at 85% 80%, rgba(119, 125, 181, 0.3), transparent 65%),
+    radial-gradient(ellipse 65% 55% at 50% 50%, rgba(35, 48, 94, 0.38), #0c1020 78%);
 }
 
 body[data-palette="sand"] {
   --bg: #16120f;
   --ink: #e8cba8;
+  --css-backdrop:
+    radial-gradient(ellipse 85% 65% at 16% 18%, rgba(128, 92, 67, 0.42), transparent 65%),
+    radial-gradient(ellipse 80% 70% at 86% 84%, rgba(176, 139, 103, 0.28), transparent 65%),
+    radial-gradient(ellipse 65% 55% at 50% 50%, rgba(84, 56, 42, 0.36), #16120f 78%);
 }
 
 body[data-palette="sea"] {
   --bg: #07121b;
   --ink: #9ad7ec;
+  --css-backdrop:
+    radial-gradient(ellipse 85% 65% at 15% 20%, rgba(38, 98, 124, 0.44), transparent 65%),
+    radial-gradient(ellipse 80% 70% at 85% 80%, rgba(85, 148, 171, 0.28), transparent 65%),
+    radial-gradient(ellipse 65% 55% at 50% 50%, rgba(20, 56, 84, 0.38), #07121b 78%);
 }
 
 *, *::before, *::after {
@@ -96,6 +112,15 @@ a {
   display: block;
   pointer-events: none;
   image-rendering: auto;
+}
+
+body[data-battery-saver="1"] .player {
+  background: var(--css-backdrop, var(--bg));
+}
+
+body[data-battery-saver="1"] .topo,
+body[data-battery-saver="1"] .grain {
+  display: none;
 }
 
 .grain {
@@ -293,6 +318,7 @@ a {
   gap: 5px;
 }
 
+.chip-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
 .chip-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
 .chip-grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
 .chip-grid.cols-5 { grid-template-columns: repeat(5, 1fr); }

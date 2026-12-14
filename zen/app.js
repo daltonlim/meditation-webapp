@@ -186,14 +186,18 @@ void main() {
 }`;
 
 class TopoBackdrop {
-  constructor(canvas) {
+  constructor(canvas, { batterySaver = false } = {}) {
     this.canvas = canvas;
     this.paletteIdx = 0;
     this.breathEnergy = 0.2;
     this.targetBreathEnergy = 0.2;
     this.target = this.toVec(ZEN_PALETTES[0]);
     this.cur = this.target.slice();
-    this.initGL();
+    this.batterySaver = false;
+    this.glReady = false;
+    this.rafId = null;
+    this.startLoop = null;
+    this.setBatterySaver(batterySaver);
   }
 
   toVec(p) {
@@ -207,6 +211,20 @@ class TopoBackdrop {
       p.density,
       p.flow
     ];
+  }
+
+  setBatterySaver(enabled) {
+    this.batterySaver = Boolean(enabled);
+    document.body.dataset.batterySaver = this.batterySaver ? '1' : '0';
+    if (this.batterySaver) {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    } else {
+      if (!this.glReady) this.initGL();
+      else if (this.startLoop) this.startLoop();
+    }
   }
 
   setPalette(idx) {
@@ -294,14 +312,13 @@ class TopoBackdrop {
     const FRAME_INTERVAL_MS = 1000 / 24; // Smooth 24fps cap for ultra-slow Zen drift
     const start = performance.now();
     let lastDraw = 0;
-    let rafId = null;
 
     const frame = (now) => {
-      if (document.hidden) {
-        rafId = null;
+      if (document.hidden || this.batterySaver) {
+        this.rafId = null;
         return;
       }
-      rafId = requestAnimationFrame(frame);
+      this.rafId = requestAnimationFrame(frame);
       if (lastDraw && now - lastDraw < FRAME_INTERVAL_MS) return;
       lastDraw = now;
 
@@ -327,14 +344,20 @@ class TopoBackdrop {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && rafId === null) {
+    this.startLoop = () => {
+      if (!this.batterySaver && !document.hidden && this.rafId === null) {
+        syncSize();
         lastDraw = 0;
-        rafId = requestAnimationFrame(frame);
+        this.rafId = requestAnimationFrame(frame);
       }
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.startLoop();
     });
 
-    rafId = requestAnimationFrame(frame);
+    this.glReady = true;
+    this.startLoop();
   }
 }
 
@@ -355,7 +378,18 @@ const AMBIENT_MODES = {
 
 class ZenStillwater {
   constructor() {
-    this.topo = new TopoBackdrop($('#topo-canvas'));
+    let initialBatterySaver = false;
+    try {
+      const savedSaver = localStorage.getItem('stillwater_zen_battery_saver');
+      if (savedSaver === '1' || savedSaver === '0') {
+        initialBatterySaver = savedSaver === '1';
+      } else {
+        // Default to Battery Saver on phones/touch devices to keep them cool
+        initialBatterySaver = window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 900;
+      }
+    } catch (_) {}
+
+    this.topo = new TopoBackdrop($('#topo-canvas'), { batterySaver: initialBatterySaver });
     this.audio = new MeditationAudioEngine();
     this.ambientMode = 'rain';
     this.applyAmbientLevels('rain', false);
@@ -428,6 +462,7 @@ class ZenStillwater {
 
     this.renderSoundMenuList();
     this.renderChimeStyleChips();
+    this.renderBackdropChips();
     this.bindUI();
     this.audio.onChange((st) => this.renderAudio(st));
     this.breathing.onUpdate((st) => this.renderBreathing(st));
@@ -470,6 +505,13 @@ class ZenStillwater {
   renderAmbientChips() {
     $$('#ambient-chips [data-ambient]').forEach((btn) => {
       btn.classList.toggle('on', btn.dataset.ambient === this.ambientMode);
+    });
+  }
+
+  renderBackdropChips() {
+    const mode = this.topo.batterySaver ? 'saver' : 'fluid';
+    $$('#backdrop-mode-chips [data-backdrop]').forEach((btn) => {
+      btn.classList.toggle('on', btn.dataset.backdrop === mode);
     });
   }
 
@@ -552,6 +594,16 @@ class ZenStillwater {
       }
       try { localStorage.setItem('stillwater_chime_style', style); } catch (_) {}
       this.audio.previewChime(style);
+    });
+
+    // Backdrop mode toggle (Fluid Mist WebGL vs Battery Saver pure CSS gradient)
+    $('#backdrop-mode-chips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-backdrop]');
+      if (!btn) return;
+      const saver = btn.dataset.backdrop === 'saver';
+      this.topo.setBatterySaver(saver);
+      try { localStorage.setItem('stillwater_zen_battery_saver', saver ? '1' : '0'); } catch (_) {}
+      this.renderBackdropChips();
     });
 
     document.addEventListener('pointerdown', (e) => {
