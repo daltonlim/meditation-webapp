@@ -1,0 +1,1094 @@
+/**
+ * Stillwater Audio Engine
+ * 100% original, royalty-free generative meditation music, nature soundscapes,
+ * Tibetan singing bowls, and breath cues powered by the Web Audio API.
+ */
+
+export const MUSIC_TRACKS = [
+  {
+    id: 'celestial',
+    name: 'Celestial Drift',
+    subtitle: 'Warm ambient pads & floating shimmer chords',
+    mood: 'Deep Calm',
+    accent: '#818cf8',
+    badge: 'Royalty-Free Synth'
+  },
+  {
+    id: 'bowls',
+    name: 'Tibetan Singing Bowls',
+    subtitle: 'Resonant harmonic bowls & temple overtones',
+    mood: 'Mindfulness',
+    accent: '#f59e0b',
+    badge: 'Harmonic Synthesis'
+  },
+  {
+    id: 'solfeggio',
+    name: '432 Hz Deep Stillness',
+    subtitle: 'Warm harmonic drone tuned to 432 Hz',
+    mood: 'Grounding',
+    accent: '#38bdf8',
+    badge: '432 Hz Drone'
+  },
+  {
+    id: 'moonlit',
+    name: 'Moonlit Felt Piano',
+    subtitle: 'Soft pentatonic keys floating through mist',
+    mood: 'Evening Rest',
+    accent: '#c084fc',
+    badge: 'Generative Keys'
+  },
+  {
+    id: 'theta',
+    name: 'Theta Binaural Sanctuary',
+    subtitle: '6 Hz theta pulse nestled in warm harmonics',
+    mood: 'Sleep & Focus',
+    accent: '#2dd4bf',
+    badge: 'Best w/ Headphones'
+  },
+  {
+    id: 'silence',
+    name: 'Pure Quiet',
+    subtitle: 'No music — nature layers & bells only',
+    mood: 'Silent Sit',
+    accent: '#94a3b8',
+    badge: 'Minimal'
+  }
+];
+
+export const AMBIENT_LAYERS = [
+  { id: 'rain', name: 'Soft Rain', icon: 'rain', color: '#60a5fa' },
+  { id: 'ocean', name: 'Ocean Waves', icon: 'wave', color: '#2dd4bf' },
+  { id: 'forest', name: 'Night Forest', icon: 'pine', color: '#4ade80' },
+  { id: 'hearth', name: 'Warm Hearth', icon: 'flame', color: '#fb923c' },
+  { id: 'brown', name: 'Brown Noise', icon: 'cloud', color: '#a78bfa' }
+];
+
+export const SOUND_PRESETS = [
+  {
+    id: 'rainy-sanctuary',
+    name: 'Rainy Sanctuary',
+    track: 'moonlit',
+    layers: { rain: 0.55, ocean: 0, forest: 0.15, hearth: 0.25, brown: 0 }
+  },
+  {
+    id: 'temple-dawn',
+    name: 'Temple Dawn',
+    track: 'bowls',
+    layers: { rain: 0, ocean: 0, forest: 0.4, hearth: 0, brown: 0 }
+  },
+  {
+    id: 'deep-sleep',
+    name: 'Deep Sleep',
+    track: 'theta',
+    layers: { rain: 0.35, ocean: 0.45, forest: 0, hearth: 0, brown: 0.25 }
+  },
+  {
+    id: 'ocean-drift',
+    name: 'Ocean Drift',
+    track: 'celestial',
+    layers: { rain: 0, ocean: 0.6, forest: 0, hearth: 0, brown: 0 }
+  },
+  {
+    id: 'quiet-mind',
+    name: 'Quiet Mind',
+    track: 'solfeggio',
+    layers: { rain: 0, ocean: 0, forest: 0, hearth: 0, brown: 0.4 }
+  }
+];
+
+export class MeditationAudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.masterGain = null;
+    this.musicBus = null;
+    this.ambienceBus = null;
+    this.bellBus = null;
+    this.reverbNode = null;
+    this.reverbSend = null;
+    this.compressor = null;
+
+    this.isPlaying = false;
+    this.isMuted = false;
+    this.masterVolume = 0.72;
+    this.musicVolume = 0.68;
+    this.currentTrackId = 'celestial';
+
+    this.trackNodes = [];
+    this.trackTimers = [];
+    this.layerStates = {};
+    this.layerLevels = {
+      rain: 0.25,
+      ocean: 0,
+      forest: 0,
+      hearth: 0,
+      brown: 0
+    };
+
+    this.noiseBuffers = {};
+    this.listeners = new Set();
+    this.voiceEnabled = false;
+    this.breathCuesEnabled = true;
+  }
+
+  onChange(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  emit() {
+    const state = this.getState();
+    this.listeners.forEach((fn) => fn(state));
+  }
+
+  getState() {
+    const activeLayers = Object.entries(this.layerLevels)
+      .filter(([, level]) => level > 0.01)
+      .map(([id]) => id);
+    return {
+      isPlaying: this.isPlaying,
+      isMuted: this.isMuted,
+      masterVolume: this.masterVolume,
+      musicVolume: this.musicVolume,
+      currentTrackId: this.currentTrackId,
+      layerLevels: { ...this.layerLevels },
+      activeLayers,
+      voiceEnabled: this.voiceEnabled,
+      breathCuesEnabled: this.breathCuesEnabled
+    };
+  }
+
+  ensureContext() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -14;
+      this.compressor.knee.value = 18;
+      this.compressor.ratio.value = 4;
+      this.compressor.attack.value = 0.01;
+      this.compressor.release.value = 0.25;
+
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.isMuted ? 0 : this.masterVolume;
+
+      this.musicBus = this.ctx.createGain();
+      this.musicBus.gain.value = this.musicVolume;
+
+      this.ambienceBus = this.ctx.createGain();
+      this.ambienceBus.gain.value = 0.9;
+
+      this.bellBus = this.ctx.createGain();
+      this.bellBus.gain.value = 0.85;
+
+      this.reverbNode = this.ctx.createConvolver();
+      this.reverbNode.buffer = this.createReverbImpulse(3.6, 2.4);
+
+      this.reverbSend = this.ctx.createGain();
+      this.reverbSend.gain.value = 0.42;
+
+      const reverbFilter = this.ctx.createBiquadFilter();
+      reverbFilter.type = 'lowpass';
+      reverbFilter.frequency.value = 2600;
+
+      // Routing: buses -> dry & wet reverb -> master -> compressor -> speakers
+      this.musicBus.connect(this.masterGain);
+      this.musicBus.connect(this.reverbSend);
+
+      this.bellBus.connect(this.masterGain);
+      this.bellBus.connect(this.reverbSend);
+
+      this.ambienceBus.connect(this.masterGain);
+
+      this.reverbSend.connect(this.reverbNode);
+      this.reverbNode.connect(reverbFilter);
+      reverbFilter.connect(this.masterGain);
+
+      this.masterGain.connect(this.compressor);
+      this.compressor.connect(this.ctx.destination);
+
+      this.generateNoiseBuffers();
+    }
+
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  createReverbImpulse(duration, decay) {
+    const rate = this.ctx.sampleRate;
+    const length = Math.floor(rate * duration);
+    const impulse = this.ctx.createBuffer(2, length, rate);
+
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      let lastOut = 0;
+      for (let i = 0; i < length; i++) {
+        const env = Math.pow(1 - i / length, decay);
+        const white = (Math.random() * 2 - 1) * env;
+        // Soft low-pass smoothing for silky lush tail
+        lastOut = lastOut * 0.65 + white * 0.35;
+        data[i] = lastOut;
+      }
+    }
+    return impulse;
+  }
+
+  generateNoiseBuffers() {
+    const rate = this.ctx.sampleRate;
+    const seconds = 6;
+    const length = rate * seconds;
+
+    // Pink noise (Paul Kellet's filter)
+    const pink = this.ctx.createBuffer(2, length, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const out = pink.getChannelData(ch);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.1538520;
+        b3 = 0.86650 * b3 + white * 0.3104856;
+        b4 = 0.55000 * b4 + white * 0.5329522;
+        b5 = -0.7616 * b5 - white * 0.0168980;
+        out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.055;
+        b6 = white * 0.115926;
+      }
+    }
+
+    // Brown noise
+    const brown = this.ctx.createBuffer(2, length, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const out = brown.getChannelData(ch);
+      let lastOut = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        lastOut = (lastOut + 0.02 * white) / 1.02;
+        out[i] = lastOut * 1.9;
+      }
+    }
+
+    // White noise
+    const whiteBuf = this.ctx.createBuffer(2, length, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const out = whiteBuf.getChannelData(ch);
+      for (let i = 0; i < length; i++) {
+        out[i] = (Math.random() * 2 - 1) * 0.35;
+      }
+    }
+
+    this.noiseBuffers = { pink, brown, white: whiteBuf };
+  }
+
+  async play() {
+    this.ensureContext();
+    if (this.isPlaying) return;
+    this.isPlaying = true;
+    this.startTrack(this.currentTrackId);
+    this.syncAllLayers();
+    this.emit();
+  }
+
+  pause() {
+    if (!this.isPlaying) return;
+    this.isPlaying = false;
+    this.stopCurrentTrack();
+    this.stopAllLayers();
+    this.emit();
+  }
+
+  togglePlay() {
+    if (this.isPlaying) {
+      this.pause();
+    } else {
+      this.play();
+    }
+  }
+
+  setTrack(trackId, autoPlay = true) {
+    if (!MUSIC_TRACKS.some((t) => t.id === trackId)) return;
+    const changed = this.currentTrackId !== trackId;
+    this.currentTrackId = trackId;
+    if (autoPlay && !this.isPlaying) {
+      this.play();
+      return;
+    }
+    if (this.isPlaying && changed) {
+      this.stopCurrentTrack();
+      this.startTrack(trackId);
+    }
+    this.emit();
+  }
+
+  setMasterVolume(val) {
+    this.masterVolume = Math.max(0, Math.min(1, Number(val)));
+    if (this.ctx && this.masterGain && !this.isMuted) {
+      this.masterGain.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.08);
+    }
+    this.emit();
+  }
+
+  setMusicVolume(val) {
+    this.musicVolume = Math.max(0, Math.min(1, Number(val)));
+    if (this.ctx && this.musicBus) {
+      this.musicBus.gain.setTargetAtTime(this.musicVolume, this.ctx.currentTime, 0.1);
+    }
+    this.emit();
+  }
+
+  toggleMute() {
+    this.isMuted = !this.isMuted;
+    if (this.ctx && this.masterGain) {
+      const target = this.isMuted ? 0 : this.masterVolume;
+      this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
+    }
+    this.emit();
+  }
+
+  setLayerLevel(layerId, level, autoPlay = true) {
+    const clamped = Math.max(0, Math.min(1, Number(level)));
+    this.layerLevels[layerId] = clamped;
+
+    if (autoPlay && clamped > 0.01 && !this.isPlaying) {
+      this.play();
+      return;
+    }
+
+    if (this.isPlaying) {
+      this.syncLayer(layerId);
+    }
+    this.emit();
+  }
+
+  applyPreset(presetId) {
+    const preset = SOUND_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    this.currentTrackId = preset.track;
+    Object.keys(this.layerLevels).forEach((k) => {
+      this.layerLevels[k] = preset.layers[k] ?? 0;
+    });
+    if (!this.isPlaying) {
+      this.play();
+    } else {
+      this.stopCurrentTrack();
+      this.startTrack(this.currentTrackId);
+      this.syncAllLayers();
+      this.emit();
+    }
+  }
+
+  // ==================== MUSIC GENERATORS ====================
+
+  stopCurrentTrack() {
+    this.trackTimers.forEach((id) => clearTimeout(id));
+    this.trackTimers = [];
+
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    this.trackNodes.forEach(({ node, gain }) => {
+      try {
+        if (gain && this.ctx) {
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setTargetAtTime(0.0001, now, 0.25);
+        }
+        if (node && typeof node.stop === 'function') {
+          node.stop(now + 0.9);
+        }
+      } catch (_) {}
+    });
+    this.trackNodes = [];
+  }
+
+  scheduleTrackTimer(fn, delayMs) {
+    const id = setTimeout(() => {
+      this.trackTimers = this.trackTimers.filter((t) => t !== id);
+      if (this.isPlaying) fn();
+    }, delayMs);
+    this.trackTimers.push(id);
+    return id;
+  }
+
+  startTrack(trackId) {
+    if (!this.ctx || trackId === 'silence') return;
+    switch (trackId) {
+      case 'celestial':
+        this.runCelestialDrift();
+        break;
+      case 'bowls':
+        this.runTibetanBowls();
+        break;
+      case 'solfeggio':
+        this.runSolfeggio432();
+        break;
+      case 'moonlit':
+        this.runMoonlitPiano();
+        break;
+      case 'theta':
+        this.runThetaSanctuary();
+        break;
+      default:
+        break;
+    }
+  }
+
+  /**
+   * 1. Celestial Drift: Warm evolving lush pad chords + soft distant chimes
+   */
+  runCelestialDrift() {
+    const chords = [
+      [130.81, 196.0, 246.94, 293.66, 329.63], // Cmaj9
+      [110.0, 164.81, 220.0, 246.94, 329.63],  // Am9
+      [174.61, 220.0, 261.63, 329.63, 392.0],  // Fmaj9
+      [146.83, 196.0, 246.94, 329.63, 392.0]   // G6/D
+    ];
+    const chimeScale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    let chordIndex = 0;
+
+    const playChord = () => {
+      if (!this.isPlaying || this.currentTrackId !== 'celestial') return;
+      const now = this.ctx.currentTime;
+      const notes = chords[chordIndex % chords.length];
+      chordIndex++;
+
+      const chordDur = 11.5;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(340, now);
+      filter.frequency.exponentialRampToValueAtTime(920, now + chordDur * 0.45);
+      filter.frequency.exponentialRampToValueAtTime(380, now + chordDur);
+      filter.Q.value = 0.7;
+
+      const chordGain = this.ctx.createGain();
+      chordGain.gain.setValueAtTime(0.0001, now);
+      chordGain.gain.linearRampToValueAtTime(0.16, now + 3.6);
+      chordGain.gain.setValueAtTime(0.16, now + chordDur - 4.0);
+      chordGain.gain.linearRampToValueAtTime(0.0001, now + chordDur);
+
+      filter.connect(chordGain);
+      chordGain.connect(this.musicBus);
+
+      notes.forEach((freq, idx) => {
+        // Two gently detuned warm oscillators per note
+        [-0.35, 0.35].forEach((detuneHz, pairIdx) => {
+          const osc = this.ctx.createOscillator();
+          osc.type = pairIdx === 0 ? 'sine' : 'triangle';
+          osc.frequency.value = freq + detuneHz;
+
+          const voiceGain = this.ctx.createGain();
+          voiceGain.gain.value = (idx === 0 ? 0.28 : 0.16) * (pairIdx === 0 ? 1 : 0.38);
+
+          osc.connect(voiceGain);
+          voiceGain.connect(filter);
+          osc.start(now);
+          osc.stop(now + chordDur + 0.3);
+          this.trackNodes.push({ node: osc, gain: chordGain });
+        });
+      });
+
+      this.scheduleTrackTimer(playChord, 8600);
+    };
+
+    const playSparkle = () => {
+      if (!this.isPlaying || this.currentTrackId !== 'celestial') return;
+      const freq = chimeScale[Math.floor(Math.random() * chimeScale.length)];
+      this.triggerSoftPluck(freq, 0.042, 4.8);
+      this.scheduleTrackTimer(playSparkle, 3400 + Math.random() * 4800);
+    };
+
+    playChord();
+    this.scheduleTrackTimer(playSparkle, 2200);
+  }
+
+  /**
+   * 2. Tibetan Singing Bowls: Warm sub-drone + authentic resonant metallic bowls
+   */
+  runTibetanBowls() {
+    const now = this.ctx.currentTime;
+    // Soft continuous sanctuary hum
+    const droneFreqs = [108, 162];
+    droneFreqs.forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(i === 0 ? 0.08 : 0.04, now + 3.0);
+      osc.connect(g);
+      g.connect(this.musicBus);
+      osc.start(now);
+      this.trackNodes.push({ node: osc, gain: g });
+    });
+
+    const bowlFundamentals = [174, 216, 256, 288, 324, 384, 432];
+    const strikeNext = () => {
+      if (!this.isPlaying || this.currentTrackId !== 'bowls') return;
+      const f = bowlFundamentals[Math.floor(Math.random() * bowlFundamentals.length)];
+      this.triggerSingingBowl(f, 0.17, 10.5, this.musicBus);
+      this.scheduleTrackTimer(strikeNext, 5400 + Math.random() * 5200);
+    };
+
+    strikeNext();
+  }
+
+  /**
+   * 3. 432 Hz Deep Stillness: Breathing harmonic drone tuned to A=432 Hz
+   */
+  runSolfeggio432() {
+    const now = this.ctx.currentTime;
+    const harmonics = [
+      { freq: 108, amp: 0.15, pan: 0, lfoRate: 0.07 },
+      { freq: 216, amp: 0.11, pan: -0.25, lfoRate: 0.09 },
+      { freq: 324, amp: 0.075, pan: 0.25, lfoRate: 0.11 },
+      { freq: 432, amp: 0.06, pan: -0.15, lfoRate: 0.06 },
+      { freq: 433.1, amp: 0.045, pan: 0.15, lfoRate: 0.08 }, // gentle slow binaural warmth
+      { freq: 648, amp: 0.022, pan: 0, lfoRate: 0.05 }
+    ];
+
+    harmonics.forEach((h) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = h.freq;
+
+      const baseGain = this.ctx.createGain();
+      baseGain.gain.setValueAtTime(0.0001, now);
+      baseGain.gain.linearRampToValueAtTime(h.amp, now + 4.0);
+
+      // Slow organic breath-like swell LFO
+      const lfo = this.ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = h.lfoRate;
+      const lfoDepth = this.ctx.createGain();
+      lfoDepth.gain.value = h.amp * 0.35;
+      lfo.connect(lfoDepth);
+      lfoDepth.connect(baseGain.gain);
+
+      const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+      if (panner) {
+        panner.pan.value = h.pan;
+        osc.connect(baseGain);
+        baseGain.connect(panner);
+        panner.connect(this.musicBus);
+      } else {
+        osc.connect(baseGain);
+        baseGain.connect(this.musicBus);
+      }
+
+      osc.start(now);
+      lfo.start(now);
+      this.trackNodes.push({ node: osc, gain: baseGain });
+      this.trackNodes.push({ node: lfo, gain: lfoDepth });
+    });
+  }
+
+  /**
+   * 4. Moonlit Felt Piano: Intimate sparse D-Dorian pentatonic keys over mist pad
+   */
+  runMoonlitPiano() {
+    const now = this.ctx.currentTime;
+    // Soft whisper pad
+    [146.83, 220.0, 293.66].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(i === 0 ? 0.06 : 0.035, now + 3.5);
+      osc.connect(g);
+      g.connect(this.musicBus);
+      osc.start(now);
+      this.trackNodes.push({ node: osc, gain: g });
+    });
+
+    // D minor / Dorian mellow scale
+    const scale = [220.0, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25];
+    let lastIdx = 3;
+
+    const playNote = () => {
+      if (!this.isPlaying || this.currentTrackId !== 'moonlit') return;
+      // Step gently near previous note for melodic grace
+      const step = Math.floor(Math.random() * 5) - 2;
+      lastIdx = Math.max(0, Math.min(scale.length - 1, lastIdx + step));
+      const freq = scale[lastIdx];
+
+      this.triggerFeltPianoNote(freq, 0.13 + Math.random() * 0.05);
+
+      // Occasionally add a soft bass or fifth harmony
+      if (Math.random() < 0.35) {
+        const harmony = scale[Math.max(0, lastIdx - 2)] * 0.5;
+        this.triggerFeltPianoNote(harmony, 0.08);
+      }
+
+      const pause = Math.random() < 0.25 ? 3600 + Math.random() * 2400 : 1400 + Math.random() * 1900;
+      this.scheduleTrackTimer(playNote, pause);
+    };
+
+    playNote();
+  }
+
+  /**
+   * 5. Theta Binaural Sanctuary: 200 Hz L / 206 Hz R (6 Hz Theta) + warm harmonics
+   */
+  runThetaSanctuary() {
+    const now = this.ctx.currentTime;
+    const createStereoTone = (freq, panVal, amp) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(amp, now + 3.2);
+
+      if (this.ctx.createStereoPanner) {
+        const pan = this.ctx.createStereoPanner();
+        pan.pan.value = panVal;
+        osc.connect(g);
+        g.connect(pan);
+        pan.connect(this.musicBus);
+      } else {
+        osc.connect(g);
+        g.connect(this.musicBus);
+      }
+      osc.start(now);
+      this.trackNodes.push({ node: osc, gain: g });
+    };
+
+    // Pure 6 Hz theta binaural pair
+    createStereoTone(200, -0.95, 0.12);
+    createStereoTone(206, 0.95, 0.12);
+    // Warm sub and fifth cushion
+    createStereoTone(100, 0, 0.09);
+    createStereoTone(300, -0.35, 0.045);
+    createStereoTone(303, 0.35, 0.045);
+  }
+
+  // ==================== INSTRUMENT VOICES ====================
+
+  triggerFeltPianoNote(freq, velocity = 0.14) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dur = 5.2;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(freq * 3.2, now);
+    filter.frequency.exponentialRampToValueAtTime(freq * 1.15, now + 2.4);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(velocity, now + 0.045);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    // Fundamental + soft 2nd harmonic
+    [1, 2].forEach((mult, idx) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.frequency.value = freq * mult;
+      const g = this.ctx.createGain();
+      g.gain.value = idx === 0 ? 1.0 : 0.18;
+      osc.connect(g);
+      g.connect(filter);
+      osc.start(now);
+      osc.stop(now + dur + 0.1);
+    });
+
+    const pan = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    filter.connect(env);
+    if (pan) {
+      pan.pan.value = (Math.random() - 0.5) * 0.55;
+      env.connect(pan);
+      pan.connect(this.musicBus);
+    } else {
+      env.connect(this.musicBus);
+    }
+  }
+
+  triggerSoftPluck(freq, amp = 0.05, dur = 4.0) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(amp, now + 0.08);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    const pan = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    osc.connect(env);
+    if (pan) {
+      pan.pan.value = (Math.random() - 0.5) * 0.7;
+      env.connect(pan);
+      pan.connect(this.musicBus);
+    } else {
+      env.connect(this.musicBus);
+    }
+    osc.start(now);
+    osc.stop(now + dur + 0.1);
+  }
+
+  triggerSingingBowl(fundamental = 256, volume = 0.22, duration = 9.0, dest = null) {
+    this.ensureContext();
+    const targetBus = dest || this.bellBus;
+    const now = this.ctx.currentTime;
+
+    // Authentic singing bowl partials with slight beating shimmer
+    const partials = [
+      { ratio: 1.0, amp: 1.0, decay: duration, beat: 0.7 },
+      { ratio: 2.756, amp: 0.36, decay: duration * 0.65, beat: 1.1 },
+      { ratio: 5.404, amp: 0.14, decay: duration * 0.38, beat: 0 },
+      { ratio: 8.93, amp: 0.04, decay: duration * 0.2, beat: 0 }
+    ];
+
+    partials.forEach((p) => {
+      const freqs = p.beat ? [fundamental * p.ratio, fundamental * p.ratio + p.beat] : [fundamental * p.ratio];
+      freqs.forEach((f) => {
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+
+        const g = this.ctx.createGain();
+        const peak = (volume * p.amp) / freqs.length;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(peak, now + 0.035);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + p.decay);
+
+        osc.connect(g);
+        g.connect(targetBus);
+        osc.start(now);
+        osc.stop(now + p.decay + 0.15);
+      });
+    });
+  }
+
+  playBell(style = 'single') {
+    this.ensureContext();
+    if (style === 'complete') {
+      this.triggerSingingBowl(256, 0.24, 9.5, this.bellBus);
+      setTimeout(() => this.triggerSingingBowl(324, 0.18, 8.5, this.bellBus), 1150);
+      setTimeout(() => this.triggerSingingBowl(384, 0.15, 10.0, this.bellBus), 2400);
+    } else if (style === 'interval') {
+      this.triggerSingingBowl(324, 0.16, 7.0, this.bellBus);
+    } else {
+      this.triggerSingingBowl(256, 0.22, 8.5, this.bellBus);
+    }
+  }
+
+  playBreathCue(phase) {
+    if (!this.breathCuesEnabled) return;
+    this.ensureContext();
+    const now = this.ctx.currentTime;
+    const freqMap = {
+      inhale: [293.66, 392.0],   // warm rising D4 -> G4
+      inhale2: [392.0, 440.0],   // gentle top-up sip
+      hold: [392.0, 392.0],      // steady calm G4
+      exhale: [329.63, 246.94],  // soft descending E4 -> B3
+      holdEmpty: [246.94, 246.94]
+    };
+    const [f1, f2] = freqMap[phase] || [329.63, 329.63];
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f1, now);
+    osc.frequency.exponentialRampToValueAtTime(f2, now + 0.55);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.065, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+
+    osc.connect(g);
+    g.connect(this.bellBus);
+    osc.start(now);
+    osc.stop(now + 1.25);
+  }
+
+  playRippleChime() {
+    if (this.isMuted) return;
+    this.ensureContext();
+    const notes = [392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
+    const freq = notes[Math.floor(Math.random() * notes.length)];
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.055, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+    osc.connect(g);
+    g.connect(this.bellBus);
+    osc.start(now);
+    osc.stop(now + 2.5);
+  }
+
+  // ==================== NATURE SOUNDSCAPE LAYERS ====================
+
+  syncAllLayers() {
+    AMBIENT_LAYERS.forEach((l) => this.syncLayer(l.id));
+  }
+
+  stopAllLayers() {
+    Object.keys(this.layerStates).forEach((id) => this.stopLayer(id));
+  }
+
+  syncLayer(layerId) {
+    if (!this.ctx) return;
+    const level = this.layerLevels[layerId] || 0;
+    const existing = this.layerStates[layerId];
+
+    if (level <= 0.01) {
+      if (existing) this.stopLayer(layerId);
+      return;
+    }
+
+    if (!existing) {
+      this.startLayer(layerId, level);
+    } else {
+      existing.gain.gain.setTargetAtTime(level * existing.scale, this.ctx.currentTime, 0.15);
+    }
+  }
+
+  stopLayer(layerId) {
+    const state = this.layerStates[layerId];
+    if (!state) return;
+    delete this.layerStates[layerId];
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    if (state.timers) state.timers.forEach((t) => clearTimeout(t));
+    if (state.gain && this.ctx) {
+      state.gain.gain.setTargetAtTime(0.0001, now, 0.18);
+    }
+    state.nodes.forEach((n) => {
+      try {
+        if (typeof n.stop === 'function') n.stop(now + 0.6);
+      } catch (_) {}
+    });
+  }
+
+  startLayer(layerId, level) {
+    const now = this.ctx.currentTime;
+    const nodes = [];
+    const timers = [];
+    const outGain = this.ctx.createGain();
+    let scale = 0.6;
+
+    if (layerId === 'rain') {
+      scale = 0.55;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffers.pink;
+      src.loop = true;
+
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 380;
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 2900;
+
+      src.connect(hp);
+      hp.connect(lp);
+      lp.connect(outGain);
+      src.start(now);
+      nodes.push(src);
+
+      // Soft droplet pings
+      const dropLoop = () => {
+        if (!this.layerStates.rain) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        const f = 900 + Math.random() * 1400;
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.65, t + 0.05);
+        const dg = this.ctx.createGain();
+        dg.gain.setValueAtTime(0.0001, t);
+        dg.gain.linearRampToValueAtTime(0.015 * (this.layerLevels.rain || 0), t + 0.005);
+        dg.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+        osc.connect(dg);
+        dg.connect(this.ambienceBus);
+        osc.start(t);
+        osc.stop(t + 0.08);
+        timers.push(setTimeout(dropLoop, 180 + Math.random() * 620));
+      };
+      timers.push(setTimeout(dropLoop, 300));
+    } else if (layerId === 'ocean') {
+      scale = 0.65;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffers.pink;
+      src.loop = true;
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 520;
+      lp.Q.value = 0.8;
+
+      const waveGain = this.ctx.createGain();
+      waveGain.gain.value = 0.55;
+
+      // Slow ocean surf swell LFO (~11s wave period)
+      const lfo = this.ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 0.085;
+      const lfoGain = this.ctx.createGain();
+      lfoGain.gain.value = 0.36;
+      lfo.connect(lfoGain);
+      lfoGain.connect(waveGain.gain);
+
+      // Filter brightness swells with wave crest
+      const filterLfoGain = this.ctx.createGain();
+      filterLfoGain.gain.value = 340;
+      lfo.connect(filterLfoGain);
+      filterLfoGain.connect(lp.frequency);
+
+      src.connect(lp);
+      lp.connect(waveGain);
+      waveGain.connect(outGain);
+      src.start(now);
+      lfo.start(now);
+      nodes.push(src, lfo);
+    } else if (layerId === 'forest') {
+      scale = 0.5;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffers.pink;
+      src.loop = true;
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 640;
+      bp.Q.value = 1.6;
+
+      // Gentle swaying pine breeze LFO
+      const lfo = this.ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 0.12;
+      const lfoDepth = this.ctx.createGain();
+      lfoDepth.gain.value = 260;
+      lfo.connect(lfoDepth);
+      lfoDepth.connect(bp.frequency);
+
+      src.connect(bp);
+      bp.connect(outGain);
+      src.start(now);
+      lfo.start(now);
+      nodes.push(src, lfo);
+
+      // Soft distant night cricket chirp
+      const cricketLoop = () => {
+        if (!this.layerStates.forest) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = 4150 + Math.random() * 240;
+        const cg = this.ctx.createGain();
+        const peak = 0.009 * (this.layerLevels.forest || 0);
+        cg.gain.setValueAtTime(0.0001, t);
+        for (let p = 0; p < 3; p++) {
+          const offset = p * 0.075;
+          cg.gain.linearRampToValueAtTime(peak, t + offset + 0.015);
+          cg.gain.linearRampToValueAtTime(0.0001, t + offset + 0.055);
+        }
+        osc.connect(cg);
+        cg.connect(this.ambienceBus);
+        osc.start(t);
+        osc.stop(t + 0.35);
+        timers.push(setTimeout(cricketLoop, 1800 + Math.random() * 3200));
+      };
+      timers.push(setTimeout(cricketLoop, 900));
+    } else if (layerId === 'hearth') {
+      scale = 0.62;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffers.brown;
+      src.loop = true;
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 260;
+
+      src.connect(lp);
+      lp.connect(outGain);
+      src.start(now);
+      nodes.push(src);
+
+      // Soft ember crackles
+      const crackleLoop = () => {
+        if (!this.layerStates.hearth) return;
+        const t = this.ctx.currentTime;
+        const popSrc = this.ctx.createBufferSource();
+        popSrc.buffer = this.noiseBuffers.white;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.frequency.value = 1800 + Math.random() * 2400;
+        hp.Q.value = 2.5;
+        const pg = this.ctx.createGain();
+        const peak = (0.04 + Math.random() * 0.05) * (this.layerLevels.hearth || 0);
+        pg.gain.setValueAtTime(0.0001, t);
+        pg.gain.linearRampToValueAtTime(peak, t + 0.003);
+        pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.025 + Math.random() * 0.02);
+        popSrc.connect(hp);
+        hp.connect(pg);
+        pg.connect(this.ambienceBus);
+        popSrc.start(t, Math.random() * 4, 0.06);
+        timers.push(setTimeout(crackleLoop, 140 + Math.random() * 680));
+      };
+      timers.push(setTimeout(crackleLoop, 250));
+    } else if (layerId === 'brown') {
+      scale = 0.58;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffers.brown;
+      src.loop = true;
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 340;
+
+      src.connect(lp);
+      lp.connect(outGain);
+      src.start(now);
+      nodes.push(src);
+    }
+
+    outGain.gain.setValueAtTime(0.0001, now);
+    outGain.gain.linearRampToValueAtTime(level * scale, now + 0.9);
+    outGain.connect(this.ambienceBus);
+
+    this.layerStates[layerId] = { gain: outGain, nodes, timers, scale };
+  }
+
+  // ==================== OPTIONAL SPOKEN GUIDANCE ====================
+
+  setVoiceEnabled(enabled) {
+    this.voiceEnabled = Boolean(enabled);
+    if (!this.voiceEnabled && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    this.emit();
+  }
+
+  setBreathCuesEnabled(enabled) {
+    this.breathCuesEnabled = Boolean(enabled);
+    this.emit();
+  }
+
+  speak(text) {
+    if (!this.voiceEnabled || !('speechSynthesis' in window) || this.isMuted) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 0.82;
+      utter.pitch = 0.94;
+      utter.volume = Math.min(0.85, this.masterVolume);
+      const voices = window.speechSynthesis.getVoices();
+      const preferred = voices.find((v) => /samantha|serena|karen|daniel|google uk|natural/i.test(v.name) && v.lang.startsWith('en'))
+        || voices.find((v) => v.lang.startsWith('en'));
+      if (preferred) utter.voice = preferred;
+      window.speechSynthesis.speak(utter);
+    } catch (_) {}
+  }
+
+  stopSpeech() {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+}
