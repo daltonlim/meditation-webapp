@@ -418,6 +418,15 @@ a {
   transition: background 0.6s;
 }
 
+.fullscreen-btn {
+  color: rgba(244, 247, 246, 0.8);
+  transition: background 0.2s, transform 0.2s, color 0.3s;
+}
+
+.fullscreen-btn[aria-pressed="true"] {
+  color: var(--ink);
+}
+
 /* ---------- Pure Plus Jakarta Sans Typography ---------- */
 
 .t-label,

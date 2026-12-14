@@ -507,6 +507,47 @@ class ZenStillwater {
       this.topo.setPalette(this.topo.paletteIdx + 1);
     });
 
+    // Fullscreen toggle
+    const fsBtn = $('#btn-fullscreen');
+    const canFullscreen = Boolean(
+      document.fullscreenEnabled ||
+      document.webkitFullscreenEnabled ||
+      document.documentElement.requestFullscreen ||
+      document.documentElement.webkitRequestFullscreen
+    );
+    const getFullscreenEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+    const syncFullscreenUI = () => {
+      const active = Boolean(getFullscreenEl());
+      fsBtn.setAttribute('aria-pressed', String(active));
+      fsBtn.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
+      fsBtn.setAttribute('title', active ? 'Exit Fullscreen (F)' : 'Fullscreen (F)');
+      fsBtn.querySelector('.icon-fs-enter').classList.toggle('hidden', active);
+      fsBtn.querySelector('.icon-fs-exit').classList.toggle('hidden', !active);
+    };
+    const toggleFullscreen = async () => {
+      if (!canFullscreen) return;
+      try {
+        if (getFullscreenEl()) {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } else {
+          const el = document.documentElement;
+          if (el.requestFullscreen) await el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        }
+      } catch (_) {}
+      syncFullscreenUI();
+    };
+
+    if (!canFullscreen) {
+      fsBtn.classList.add('hidden');
+    } else {
+      fsBtn.addEventListener('click', toggleFullscreen);
+      document.addEventListener('fullscreenchange', syncFullscreenUI);
+      document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+      syncFullscreenUI();
+    }
+
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -518,6 +559,8 @@ class ZenStillwater {
         toggle();
       } else if (e.key === 'm' || e.key === 'M') {
         this.audio.togglePlay();
+      } else if (e.key === 'f' || e.key === 'F') {
+        toggleFullscreen();
       } else if (e.key === 'ArrowRight') {
         this.breathing.stepMultiplier(0.25);
         persistMult();
