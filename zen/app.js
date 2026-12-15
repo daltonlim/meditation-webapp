@@ -236,7 +236,9 @@ class TopoBackdrop {
     this.target = this.toVec(p);
     document.body.dataset.palette = p.name;
     const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.setAttribute('content', p.bg);
+    if (themeMeta && document.body.dataset.eink !== '1') {
+      themeMeta.setAttribute('content', p.bg);
+    }
     try { localStorage.setItem('stillwater_zen_palette', String(this.paletteIdx)); } catch (_) {}
   }
 
@@ -412,18 +414,12 @@ const AMBIENT_MODES = {
 
 class ZenStillwater {
   constructor() {
-    let initialBatterySaver = false;
-    try {
-      const savedSaver = localStorage.getItem('stillwater_zen_battery_saver');
-      if (savedSaver === '1' || savedSaver === '0') {
-        initialBatterySaver = savedSaver === '1';
-      } else {
-        // Default to Battery Saver on phones/touch devices to keep them cool
-        initialBatterySaver = window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 900;
-      }
-    } catch (_) {}
+    this.backdropMode = this.resolveInitialBackdropMode();
+    this.lastColorBackdrop = this.backdropMode === 'eink'
+      ? (window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 900 ? 'saver' : 'fluid')
+      : this.backdropMode;
 
-    this.topo = new TopoBackdrop($('#topo-canvas'), { batterySaver: initialBatterySaver });
+    this.topo = new TopoBackdrop($('#topo-canvas'), { batterySaver: this.backdropMode !== 'fluid' });
     this.audio = new MeditationAudioEngine();
     this.ambientMode = 'rain';
     this.applyAmbientLevels('rain', false);
@@ -439,6 +435,7 @@ class ZenStillwater {
     this.haloSegments = [];
     this.lastCyclesCompleted = 0;
     this.wasActive = false;
+    this.lastEinkTickKey = '';
     this.dom = {
       hero: $('#breath-hero'),
       aura: $('#zen-aura'),
@@ -459,7 +456,48 @@ class ZenStillwater {
       btnPaceUp: $('#btn-pace-up')
     };
     this.lastUI = {};
+    this.applyBackdropMode(this.backdropMode, false);
     this.init();
+  }
+
+  resolveInitialBackdropMode() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('eink') === '1') return 'eink';
+      const savedMode = localStorage.getItem('stillwater_zen_backdrop_mode');
+      if (savedMode === 'fluid' || savedMode === 'saver' || savedMode === 'eink') {
+        return savedMode;
+      }
+      const legacySaver = localStorage.getItem('stillwater_zen_battery_saver');
+      if (legacySaver === '1') return 'saver';
+      if (legacySaver === '0') return 'fluid';
+    } catch (_) {}
+    // Default to Battery Saver on phones/touch devices to keep them cool
+    return window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 900 ? 'saver' : 'fluid';
+  }
+
+  applyBackdropMode(mode, persist = true) {
+    if (!['fluid', 'saver', 'eink'].includes(mode)) return;
+    this.backdropMode = mode;
+    if (mode !== 'eink') this.lastColorBackdrop = mode;
+    const isEink = mode === 'eink';
+    document.body.dataset.eink = isEink ? '1' : '0';
+    this.topo.setBatterySaver(mode !== 'fluid');
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isEink ? '#f8f7f3' : ZEN_PALETTES[this.topo.paletteIdx].bg);
+    }
+
+    if (persist) {
+      try { localStorage.setItem('stillwater_zen_backdrop_mode', mode); } catch (_) {}
+    }
+    this.lastEinkTickKey = '';
+    this.lastUI = {};
+    this.renderBackdropChips();
+    if (this.breathing && this.haloSegments.length) {
+      this.breathing.emitState();
+    }
   }
 
   init() {
@@ -543,9 +581,8 @@ class ZenStillwater {
   }
 
   renderBackdropChips() {
-    const mode = this.topo.batterySaver ? 'saver' : 'fluid';
     $$('#backdrop-mode-chips [data-backdrop]').forEach((btn) => {
-      btn.classList.toggle('on', btn.dataset.backdrop === mode);
+      btn.classList.toggle('on', btn.dataset.backdrop === this.backdropMode);
     });
   }
 
@@ -630,14 +667,11 @@ class ZenStillwater {
       this.audio.previewChime(style);
     });
 
-    // Backdrop mode toggle (Fluid Mist WebGL vs Battery Saver pure CSS gradient)
+    // Backdrop mode toggle (Fluid Mist WebGL vs Battery Saver CSS vs E-Ink)
     $('#backdrop-mode-chips').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-backdrop]');
       if (!btn) return;
-      const saver = btn.dataset.backdrop === 'saver';
-      this.topo.setBatterySaver(saver);
-      try { localStorage.setItem('stillwater_zen_battery_saver', saver ? '1' : '0'); } catch (_) {}
-      this.renderBackdropChips();
+      this.applyBackdropMode(btn.dataset.backdrop, true);
     });
 
     document.addEventListener('pointerdown', (e) => {
@@ -646,9 +680,13 @@ class ZenStillwater {
       }
     });
 
-    // Zen palette switcher (jade -> lotus -> sand -> sea)
+    // Zen palette switcher (exits E-Ink if active, otherwise cycles jade -> lotus -> sand -> sea)
     $('#btn-palette').addEventListener('click', () => {
-      this.topo.setPalette(this.topo.paletteIdx + 1);
+      if (this.backdropMode === 'eink') {
+        this.applyBackdropMode(this.lastColorBackdrop, true);
+      } else {
+        this.topo.setPalette(this.topo.paletteIdx + 1);
+      }
     });
 
     // Fullscreen toggle
@@ -848,15 +886,32 @@ class ZenStillwater {
 
     this.ensureHaloGeometry(pattern.phases);
 
+    const isEink = this.backdropMode === 'eink';
     const isIdle = !running && totalElapsed === 0;
     const resetFromActive = this.wasActive && isIdle;
 
-    if (resetFromActive) {
+    if (resetFromActive && !isEink) {
       this.triggerHaloResetFade();
     }
 
     this.lastCyclesCompleted = isIdle ? 0 : cyclesCompleted;
     this.wasActive = !isIdle;
+
+    // In E-Ink mode, quantize visual updates to crisp 0.5s ticks to prevent ghosting & partial-refresh flicker
+    const countdownVal = isIdle ? Math.ceil(pattern.phases[0].duration) : Math.max(1, Math.ceil(remainingPhase));
+    let drawProgress = Math.max(0, Math.min(1, progress));
+    if (isEink) {
+      if (isIdle) {
+        drawProgress = 0;
+      } else {
+        const dur = Math.max(0.1, phase.duration);
+        const stepSec = 0.5;
+        drawProgress = Math.min(1, (Math.floor((drawProgress * dur) / stepSec) * stepSec) / dur);
+      }
+      const tickKey = `${isIdle}|${running}|${pattern.id}|${phaseIndex}|${cyclesCompleted}|${countdownVal}|${Math.round(drawProgress * 100)}|${multiplier}`;
+      if (tickKey === this.lastEinkTickKey) return;
+      this.lastEinkTickKey = tickKey;
+    }
 
     const d = this.dom;
     const prev = this.lastUI;
@@ -869,10 +924,10 @@ class ZenStillwater {
     // Continuous normalized position within the current breath cycle [0..1)
     const activeSeg = this.haloSegments[isIdle ? 0 : Math.min(phaseIndex, this.haloSegments.length - 1)];
     const cycleU = (!isIdle && activeSeg)
-      ? activeSeg.startFrac + (activeSeg.endFrac - activeSeg.startFrac) * Math.max(0, Math.min(1, progress))
+      ? activeSeg.startFrac + (activeSeg.endFrac - activeSeg.startFrac) * drawProgress
       : 0;
 
-    // Update continuous fading afterglow trails + active sweeping phase arc
+    // Update phase arcs (solid crisp ink steps in E-Ink mode; smooth cross-cycle trail in color modes)
     this.haloSegments.forEach((seg, i) => {
       if (isIdle) {
         seg.trail.style.opacity = '0';
@@ -880,6 +935,26 @@ class ZenStillwater {
         seg.fillGlow.style.opacity = '0';
         seg.fill.setAttribute('stroke-dashoffset', '100');
         seg.fill.style.opacity = '0';
+        return;
+      }
+
+      if (isEink) {
+        seg.fillGlow.style.opacity = '0';
+        seg.trail.style.strokeWidth = '';
+        if (i < phaseIndex) {
+          seg.trail.style.opacity = '1';
+          seg.fill.setAttribute('stroke-dashoffset', '100');
+          seg.fill.style.opacity = '0';
+        } else if (i === phaseIndex) {
+          const pct = Math.max(0, Math.min(100, drawProgress * 100));
+          seg.trail.style.opacity = '0';
+          seg.fill.setAttribute('stroke-dashoffset', (100 - pct).toFixed(2));
+          seg.fill.style.opacity = pct > 0.5 ? '1' : '0';
+        } else {
+          seg.trail.style.opacity = '0';
+          seg.fill.setAttribute('stroke-dashoffset', '100');
+          seg.fill.style.opacity = '0';
+        }
         return;
       }
 
@@ -900,7 +975,7 @@ class ZenStillwater {
 
       // 2) Active sweeping arc paints fresh full-brightness light behind the pearl
       if (i === phaseIndex) {
-        const pct = Math.max(0, Math.min(100, progress * 100));
+        const pct = Math.max(0, Math.min(100, drawProgress * 100));
         const dash = (100 - pct).toFixed(2);
         const entryFade = Math.min(1, pct / 3);
         seg.fillGlow.setAttribute('stroke-dashoffset', dash);
@@ -915,28 +990,40 @@ class ZenStillwater {
       }
     });
 
-    // Position the luminous orbiting pearl along the active phase arc
+    // Position the orbiting pearl along the active phase arc
     if (activeSeg) {
-      const angle = isIdle ? activeSeg.startDeg : activeSeg.startDeg + activeSeg.span * progress;
+      const angle = isIdle ? activeSeg.startDeg : activeSeg.startDeg + activeSeg.span * drawProgress;
       const pt = polarToCartesian(HALO_CX, HALO_CY, HALO_R, angle);
       const px = pt.x.toFixed(2);
       const py = pt.y.toFixed(2);
-      d.pearlAura.setAttribute('cx', px);
-      d.pearlAura.setAttribute('cy', py);
+      if (!isEink) {
+        d.pearlAura.setAttribute('cx', px);
+        d.pearlAura.setAttribute('cy', py);
+      }
       d.pearlCore.setAttribute('cx', px);
       d.pearlCore.setAttribute('cy', py);
     }
 
-    // Subtle breath-synchronized aura and core scaling
-    const normBreath = (orbScale - 0.56) / 0.44;
-    const auraScale = running ? 0.84 + normBreath * 0.36 : 0.96;
-    const coreScale = running ? 0.96 + normBreath * 0.08 : 1;
-    const innerRingScale = running ? 0.92 + normBreath * 0.14 : 1;
+    // Breath-synchronized scaling (disabled in E-Ink mode to keep typography sharp & ghost-free)
+    if (isEink) {
+      if (prev.einkTransformsCleared !== true) {
+        d.aura.style.transform = '';
+        d.core.style.transform = '';
+        if (d.innerRing) d.innerRing.style.transform = '';
+        prev.einkTransformsCleared = true;
+      }
+    } else {
+      prev.einkTransformsCleared = false;
+      const normBreath = (orbScale - 0.56) / 0.44;
+      const auraScale = running ? 0.84 + normBreath * 0.36 : 0.96;
+      const coreScale = running ? 0.96 + normBreath * 0.08 : 1;
+      const innerRingScale = running ? 0.92 + normBreath * 0.14 : 1;
 
-    d.aura.style.transform = `scale(${auraScale.toFixed(4)})`;
-    d.aura.style.opacity = running ? (0.55 + normBreath * 0.45).toFixed(2) : '0.6';
-    d.core.style.transform = `scale(${coreScale.toFixed(4)})`;
-    if (d.innerRing) d.innerRing.style.transform = `scale(${innerRingScale.toFixed(4)})`;
+      d.aura.style.transform = `scale(${auraScale.toFixed(4)})`;
+      d.aura.style.opacity = running ? (0.55 + normBreath * 0.45).toFixed(2) : '0.6';
+      d.core.style.transform = `scale(${coreScale.toFixed(4)})`;
+      if (d.innerRing) d.innerRing.style.transform = `scale(${innerRingScale.toFixed(4)})`;
+    }
 
     // Dirty-checked text & control updates (avoids 60-120fps DOM layout thrashing)
     const summaryText = `${pattern.name} · ${pattern.ratio}`;
@@ -952,7 +1039,7 @@ class ZenStillwater {
     }
 
     const phaseWord = isIdle ? 'Breathe' : phase.label;
-    const countdownText = String(isIdle ? Math.ceil(pattern.phases[0].duration) : Math.max(1, Math.ceil(remainingPhase)));
+    const countdownText = String(countdownVal);
     const phaseHint = isIdle ? 'Tap to begin' : phase.hint;
     const toggleText = isIdle ? 'Begin' : (running ? 'Pause' : 'Resume');
 

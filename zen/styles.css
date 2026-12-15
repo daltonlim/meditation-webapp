@@ -859,3 +859,197 @@ body[data-battery-saver="1"] .grain {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   E-Ink Mode — Crisp paper-white & solid-ink high-contrast display
+   Zero animations, zero gradients, zero shadows, zero ghosting
+   ========================================================================== */
+
+body[data-eink="1"] {
+  --bg: #f8f7f3;
+  --ink: #111111;
+  color-scheme: light;
+  background: #f8f7f3;
+  color: #111111;
+}
+
+body[data-eink="1"],
+body[data-eink="1"] * {
+  transition: none !important;
+  animation: none !important;
+  text-shadow: none !important;
+  box-shadow: none !important;
+}
+
+body[data-eink="1"] .player {
+  background: #f8f7f3;
+}
+
+body[data-eink="1"] .topo,
+body[data-eink="1"] .grain,
+body[data-eink="1"] .zen-aura,
+body[data-eink="1"] .halo-pearl-aura,
+body[data-eink="1"] .halo-fill-glow,
+body[data-eink="1"] .halo-echo {
+  display: none !important;
+}
+
+body[data-eink="1"] .wordmark {
+  color: #111111;
+  font-weight: 500;
+}
+
+body[data-eink="1"] .t-label {
+  font-weight: 500;
+}
+
+body[data-eink="1"] .t-hero {
+  color: #111111;
+  font-weight: 500;
+}
+
+body[data-eink="1"] .t-mega {
+  color: #111111;
+  font-weight: 300;
+}
+
+body[data-eink="1"] .t-body {
+  color: #333333;
+  font-weight: 400;
+}
+
+body[data-eink="1"] .muted {
+  color: #555555;
+}
+
+body[data-eink="1"] .halo-inner-ring {
+  stroke: #d5d3cb;
+  stroke-width: 1;
+  stroke-dasharray: 2 6;
+}
+
+body[data-eink="1"] .halo-track {
+  stroke: #c4c2ba;
+  stroke-width: 1.6;
+  stroke-dasharray: 3 5;
+}
+
+body[data-eink="1"] .halo-trail {
+  stroke: #767672;
+  stroke-width: 2;
+}
+
+body[data-eink="1"] .halo-fill {
+  stroke: #111111;
+  stroke-width: 3.6;
+}
+
+body[data-eink="1"] .halo-pearl-core {
+  fill: #111111;
+  stroke: #f8f7f3;
+  stroke-width: 2.2;
+}
+
+body[data-eink="1"] .sound-split-pill,
+body[data-eink="1"] .icon-btn,
+body[data-eink="1"] .year-tabs button,
+body[data-eink="1"] .pace-pill,
+body[data-eink="1"] .ghost-btn {
+  background: #f8f7f3;
+  color: #111111;
+  border: 1.5px solid #111111;
+}
+
+body[data-eink="1"] .sound-menu-trigger {
+  border-left: 1.5px solid #111111;
+  color: #111111;
+}
+
+body[data-eink="1"] .fullscreen-btn,
+body[data-eink="1"] .fullscreen-btn[aria-pressed="true"] {
+  color: #111111;
+}
+
+body[data-eink="1"] .palette-dot {
+  background: #111111;
+  border: 1.5px solid #111111;
+}
+
+body[data-eink="1"] .white-btn,
+body[data-eink="1"] .year-tabs button.on,
+body[data-eink="1"] .chip-grid button.on,
+body[data-eink="1"] .sound-option.on {
+  background: #111111;
+  color: #f8f7f3;
+  border-color: #111111;
+}
+
+body[data-eink="1"] .white-btn:hover,
+body[data-eink="1"] .icon-btn:hover {
+  transform: none;
+}
+
+body[data-eink="1"] .now-playing:hover,
+body[data-eink="1"] .sound-menu-trigger:hover,
+body[data-eink="1"] .icon-btn:hover,
+body[data-eink="1"] .year-tabs button:not(.on):hover,
+body[data-eink="1"] .ghost-btn:hover,
+body[data-eink="1"] .sound-option:not(.on):hover,
+body[data-eink="1"] .chip-grid button:not(.on):hover {
+  background: #e7e5dd;
+}
+
+body[data-eink="1"] .pace-btn {
+  background: #eceae2;
+  color: #111111;
+  border: 1px solid #111111;
+}
+
+body[data-eink="1"] .pace-btn:hover:not(:disabled) {
+  background: #111111;
+  color: #f8f7f3;
+}
+
+body[data-eink="1"] .sound-menu {
+  background: #f8f7f3;
+  color: #111111;
+  border: 1.5px solid #111111;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body[data-eink="1"] .sound-menu-head {
+  color: #444444;
+}
+
+body[data-eink="1"] .sound-menu-head.section-sep,
+body[data-eink="1"] .sound-menu-footer {
+  border-top-color: #ceccc4;
+}
+
+body[data-eink="1"] .sound-option-text small {
+  opacity: 0.78;
+}
+
+body[data-eink="1"] .chip-grid button {
+  background: #eceae2;
+  color: #111111;
+  border: 1px solid #8a8880;
+}
+
+body[data-eink="1"] .legacy-link {
+  color: #333333;
+}
+
+body[data-eink="1"] .legacy-link:hover {
+  color: #111111;
+  background: #e7e5dd;
+}
+
+body[data-eink="1"] .hints {
+  color: #555555;
+}
+
+body[data-eink="1"] .hints kbd {
+  border-color: #777777;
+}
