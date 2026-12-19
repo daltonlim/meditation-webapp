@@ -97,7 +97,7 @@ a {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: var(--bg);
+  background: var(--bg) var(--css-backdrop, none);
   user-select: none;
   transition: --ink 0.9s ease, --bg 0.9s ease;
   display: flex;
@@ -114,8 +114,8 @@ a {
   image-rendering: auto;
 }
 
-body[data-battery-saver="1"] .player {
-  background: var(--css-backdrop, var(--bg));
+.topo:not([data-ready]) {
+  visibility: hidden;
 }
 
 body[data-battery-saver="1"] .topo,

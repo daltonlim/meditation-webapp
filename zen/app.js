@@ -94,8 +94,8 @@ function hexToRgb(hex) {
 const VERT = `
 attribute vec2 aPos;
 uniform float uAsp;
-varying vec2 vUv;
-varying vec2 vP;
+varying mediump vec2 vUv;
+varying mediump vec2 vP;
 void main() {
   vUv = aPos * 0.5 + 0.5;
   vP = vec2((vUv.x - 0.5) * uAsp, vUv.y - 0.5);
@@ -103,9 +103,13 @@ void main() {
 }`;
 
 const FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
-varying vec2 vUv;
-varying vec2 vP;
+#endif
+varying mediump vec2 vUv;
+varying mediump vec2 vP;
 uniform sampler2D uNoise;
 uniform float uT;
 uniform float uBreath;
@@ -198,8 +202,7 @@ class TopoBackdrop {
     this.cur = this.target.slice();
     this.batterySaver = false;
     this.glReady = false;
-    this.rafId = null;
-    this.startLoop = null;
+    this.sessionRunning = false;
     this.setBatterySaver(batterySaver);
   }
 
@@ -220,13 +223,11 @@ class TopoBackdrop {
     this.batterySaver = Boolean(enabled);
     document.body.dataset.batterySaver = this.batterySaver ? '1' : '0';
     if (this.batterySaver) {
-      if (this.rafId !== null) {
-        cancelAnimationFrame(this.rafId);
-        this.rafId = null;
-      }
+      this.stopBackdrop?.();
+      delete this.canvas.dataset.ready;
     } else {
       if (!this.glReady) this.initGL();
-      else if (this.startLoop) this.startLoop();
+      else this.requestBackdrop?.();
     }
   }
 
@@ -240,6 +241,7 @@ class TopoBackdrop {
       themeMeta.setAttribute('content', p.bg);
     }
     try { localStorage.setItem('stillwater_zen_palette', String(this.paletteIdx)); } catch (_) {}
+    this.requestBackdrop?.();
   }
 
   setBreathEnergy(val) {
@@ -259,15 +261,33 @@ class TopoBackdrop {
 
     const compile = (type, src) => {
       const sh = gl.createShader(type);
+      if (!sh) return null;
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
+      }
       return sh;
     };
 
-    const prog = gl.createProgram();
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+    const vertex = compile(gl.VERTEX_SHADER, VERT);
+    const fragment = compile(gl.FRAGMENT_SHADER, FRAG);
+    const prog = vertex && fragment ? gl.createProgram() : null;
+    if (!prog) {
+      if (vertex) gl.deleteShader(vertex);
+      if (fragment) gl.deleteShader(fragment);
+      return;
+    }
+    gl.attachShader(prog, vertex);
+    gl.attachShader(prog, fragment);
     gl.linkProgram(prog);
+    gl.deleteShader(vertex);
+    gl.deleteShader(fragment);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      gl.deleteProgram(prog);
+      return;
+    }
     gl.useProgram(prog);
 
     const buf = gl.createBuffer();
@@ -320,22 +340,23 @@ class TopoBackdrop {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, texSize, texSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     gl.uniform1i(uni.noise, 0);
 
-    // Ultra-lightweight 96px ambient buffer (~5,000 pixels total), smoothly upscaled by GPU hardware
-    let bufW = 96;
-    let bufH = 54;
+    const compactDisplay = window.matchMedia('(pointer: coarse), (max-width: 720px)');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let needsResize = true;
     const syncSize = () => {
-      const cw = Math.max(1, window.innerWidth || this.canvas.clientWidth || 360);
-      const ch = Math.max(1, window.innerHeight || this.canvas.clientHeight || 640);
-      const maxDim = 96;
+      const cw = Math.max(1, this.canvas.clientWidth);
+      const ch = Math.max(1, this.canvas.clientHeight);
+      // Extra detail for the mist, but keep the pixel budget independent of device pixel ratio.
+      const maxDim = compactDisplay.matches ? 192 : 256;
       const scale = Math.min(1, maxDim / Math.max(cw, ch));
-      bufW = Math.max(24, Math.round(cw * scale));
-      bufH = Math.max(24, Math.round(ch * scale));
+      const bufW = Math.max(1, Math.round(cw * scale));
+      const bufH = Math.max(1, Math.round(ch * scale));
       if (this.canvas.width !== bufW || this.canvas.height !== bufH) {
         this.canvas.width = bufW;
         this.canvas.height = bufH;
-        gl.viewport(0, 0, bufW, bufH);
       }
-      const asp = bufW / Math.max(bufH, 1);
+      gl.viewport(0, 0, bufW, bufH);
+      const asp = cw / ch;
       gl.uniform1f(uni.asp, asp);
       if (asp > 1.0) {
         gl.uniform2f(uni.rc, asp * 0.5 + 0.12, 0.0);
@@ -345,28 +366,36 @@ class TopoBackdrop {
         gl.uniform2f(uni.rs, 0.9, 1.15);
       }
     };
-    syncSize();
-    window.addEventListener('resize', syncSize, { passive: true });
+    let lastDraw = null;
+    let driftTime = 0;
+    let timerId = null;
+    const canDraw = () => !document.hidden && !this.batterySaver;
 
-    const FRAME_INTERVAL_MS = 1000 / 20; // Calm 20fps cadence for ultra-slow Zen drift
-    const start = performance.now();
-    let lastDraw = 0;
-
-    const frame = (now) => {
-      if (document.hidden || this.batterySaver) {
-        this.rafId = null;
-        return;
+    const frame = () => {
+      timerId = null;
+      if (!canDraw()) return;
+      if (needsResize) {
+        syncSize();
+        needsResize = false;
       }
-      this.rafId = requestAnimationFrame(frame);
-      if (lastDraw && now - lastDraw < FRAME_INTERVAL_MS) return;
+
+      const now = performance.now();
+      const elapsed = lastDraw === null ? 0 : Math.min(0.25, (now - lastDraw) / 1000);
       lastDraw = now;
-
+      const still = reducedMotion.matches;
+      const firstDraw = !this.canvas.hasAttribute('data-ready');
+      const blend = still || firstDraw ? 1 : 1 - Math.exp(-elapsed / 0.5);
       for (let i = 0; i < this.cur.length; i++) {
-        this.cur[i] += (this.target[i] - this.cur[i]) * 0.09;
+        this.cur[i] += (this.target[i] - this.cur[i]) * blend;
       }
-      this.breathEnergy += (this.targetBreathEnergy - this.breathEnergy) * 0.15;
+      if (still) {
+        this.breathEnergy = 0.25;
+      } else {
+        this.breathEnergy += (this.targetBreathEnergy - this.breathEnergy) * (1 - Math.exp(-elapsed / 0.3));
+        driftTime += elapsed * this.cur[21];
+      }
 
-      gl.uniform1f(uni.t, ((now - start) / 1000) * this.cur[21]);
+      gl.uniform1f(uni.t, driftTime);
       gl.uniform1f(uni.breath, this.breathEnergy);
       gl.uniform3f(uni.bg, this.cur[0], this.cur[1], this.cur[2]);
       gl.uniform3f(uni.a, this.cur[3], this.cur[4], this.cur[5]);
@@ -378,22 +407,42 @@ class TopoBackdrop {
       gl.uniform1f(uni.density, this.cur[20]);
 
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-    };
-
-    this.startLoop = () => {
-      if (!this.batterySaver && !document.hidden && this.rafId === null) {
-        syncSize();
-        lastDraw = 0;
-        this.rafId = requestAnimationFrame(frame);
+      if (firstDraw) this.canvas.dataset.ready = '';
+      if (!still) {
+        // The soft backdrop doesn't need a callback on every screen refresh.
+        const interval = 1000 / (this.sessionRunning ? 12 : 8);
+        this.requestBackdrop(Math.max(0, interval - (performance.now() - now)));
       }
     };
 
+    this.requestBackdrop = (delay = 0) => {
+      if (canDraw() && timerId === null) {
+        timerId = window.setTimeout(frame, delay);
+      }
+    };
+    this.stopBackdrop = () => {
+      window.clearTimeout(timerId);
+      timerId = null;
+      lastDraw = null;
+    };
+
+    const resizeBackdrop = () => {
+      needsResize = true;
+      this.requestBackdrop();
+    };
+    window.addEventListener('resize', resizeBackdrop, { passive: true });
+    compactDisplay.addEventListener?.('change', resizeBackdrop);
+    reducedMotion.addEventListener?.('change', () => {
+      this.stopBackdrop();
+      this.requestBackdrop();
+    });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) this.startLoop();
+      if (document.hidden) this.stopBackdrop();
+      else this.requestBackdrop();
     });
 
     this.glReady = true;
-    this.startLoop();
+    this.requestBackdrop();
   }
 }
 
@@ -883,6 +932,7 @@ class ZenStillwater {
 
   renderBreathing(state) {
     const { running, pattern, phase, phaseIndex, progress, remainingPhase, orbScale, cyclesCompleted, totalElapsed, multiplier } = state;
+    this.topo.sessionRunning = running;
 
     this.ensureHaloGeometry(pattern.phases);
 
